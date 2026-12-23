@@ -30,8 +30,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git clone --depth 1 --branch v2.0.4 https://github.com/k2-fsa/sherpa-onnx.git /tmp/sherpa-onnx
-          curl -fL --retry 3 -o /tmp/sherpa-onnx-android.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-android.tar.bz2
+          SHERPA_VERSION="1.13.8"
+          git clone --depth 1 --branch "v${SHERPA_VERSION}" https://github.com/k2-fsa/sherpa-onnx.git /tmp/sherpa-onnx
+          curl -fL --retry 3 -o /tmp/sherpa-onnx-android.tar.bz2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA_VERSION}/sherpa-onnx-v${SHERPA_VERSION}-android.tar.bz2"
           mkdir -p /tmp/sherpa-native
           tar -xjf /tmp/sherpa-onnx-android.tar.bz2 -C /tmp/sherpa-native
           mkdir -p /tmp/sherpa-onnx/android/SherpaOnnxAar/sherpa_onnx/src/main/jniLibs/arm64-v8a
