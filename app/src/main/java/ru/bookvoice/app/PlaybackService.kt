@@ -45,6 +45,7 @@ class PlaybackService : Service() {
     @Volatile private var audioTrack: AudioTrack? = null
     private var engine: OfflineTts? = null
     private var initializing = false
+    @Volatile private var serviceDestroyed = false
     private var chunks: List<String> = emptyList()
     private var index = 0
     private var paused = true
@@ -145,8 +146,12 @@ class PlaybackService : Service() {
                 )
                 val created = OfflineTts(config = config)
                 mainHandler.post {
-                    engine = created
                     initializing = false
+                    if (serviceDestroyed) {
+                        runCatching { created.release() }
+                        return@post
+                    }
+                    engine = created
                     mark("MODEL_READY", "sampleRate=${created.sampleRate()}")
                     if (pendingPlay) {
                         pendingPlay = false
@@ -416,6 +421,8 @@ class PlaybackService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        serviceDestroyed = true
+        pendingPlay = false
         mark("SERVICE_DESTROYED")
         playbackToken++
         audioTrack?.let { runCatching { it.stop(); it.release() } }
