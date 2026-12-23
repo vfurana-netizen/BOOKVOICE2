@@ -37,18 +37,34 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
     private var currentUtteranceId: String? = null
     private var engineStartError: String? = null
 
+    private fun mark(stage: String, detail: String = "") {
+        runCatching {
+            File(filesDir, "playback_diagnostic.txt").writeText(
+                "${System.currentTimeMillis()} | $stage | $detail", Charsets.UTF_8
+            )
+        }
+    }
+
+    private fun safeStopTts() { runCatching { tts?.stop() } }
+
     override fun onCreate() {
         super.onCreate()
+        mark("SERVICE_CREATED")
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            mark("UNCAUGHT_EXCEPTION", "${thread.name}: ${error.javaClass.name}: ${error.message}")
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
         createChannel()
         val selectedEngine = getSharedPreferences(PREFS, MODE_PRIVATE)
             .getString(KEY_TTS_ENGINE, "").orEmpty()
-        tts = if (selectedEngine.isBlank()) {
-            TextToSpeech(this, this)
-        } else {
-            runCatching { TextToSpeech(this, this, selectedEngine) }.getOrElse {
-                engineStartError = "Не удалось запустить выбранный движок озвучки. Выбери другой в BOOKVOICE."
-                null
-            }
+        mark("TTS_INITIALIZING", selectedEngine.ifBlank { "default" })
+        tts = try {
+            if (selectedEngine.isBlank()) TextToSpeech(this, this)
+            else TextToSpeech(this, this, selectedEngine)
+        } catch (e: Exception) {
+            engineStartError = "Не удалось запустить выбранный движок озвучки: ${e.localizedMessage ?: e.javaClass.simpleName}"
+            mark("TTS_INIT_EXCEPTION", engineStartError.orEmpty())
+            null
         }
     }
 
@@ -69,6 +85,7 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
     }
 
     override fun onInit(status: Int) {
+        mark("TTS_INIT_CALLBACK", "status=$status")
         ready = status == TextToSpeech.SUCCESS
         val engine = tts
         if (!ready || engine == null) {
@@ -76,6 +93,7 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
+        mark("TTS_INIT_OK")
         val russian = Locale("ru", "RU")
         val savedVoice = getSharedPreferences(PREFS, MODE_PRIVATE)
             .getString(KEY_TTS_VOICE, "").orEmpty()
@@ -107,6 +125,7 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
             ?: russianVoice?.locale
         russianReady = languageResult >= TextToSpeech.LANG_AVAILABLE &&
             activeLocale?.language.equals("ru", ignoreCase = true)
+        mark("LANGUAGE_CHECK", "result=$languageResult locale=${activeLocale?.toLanguageTag()} russian=$russianReady")
         if (russianReady) {
             engine.setSpeechRate(1.0f)
             engine.setPitch(1.0f)
@@ -149,21 +168,46 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
                 showSpeechError("Сначала выбери книгу FB2")
                 return
             }
-            val text = file.readText()
-            chunks = text.chunked(TextToSpeech.getMaxSpeechInputLength() - 100)
+            mark("READ_BOOK_BEGIN", "bytes=${file.length()}")
+            val text = file.readText(Charsets.UTF_8)
+            val chunkLimit = (TextToSpeech.getMaxSpeechInputLength() - 100).coerceAtLeast(500)
+            chunks = splitForTts(text, chunkLimit)
+            mark("BOOK_CHUNKED", "chars=${text.length} chunks=${chunks.size} limit=$chunkLimit")
             index = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(KEY_POSITION, 0).coerceIn(0, chunks.size)
         }
-        if (!ready) return
+        if (!ready) {
+            mark("WAITING_FOR_TTS_INIT")
+            return
+        }
         if (!russianReady) {
             showSpeechError("Русский голос не установлен. Настройки Android → Спец. возможности или Система → Синтез речи.")
             return
         }
         pendingPlay = false
         paused = false
+        mark("PLAYBACK_START", "chunk=$index/${chunks.size}")
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, true).apply()
         startForeground(NOTIFICATION_ID, notification("Чтение на русском языке"))
         speakCurrent()
         updateWidget()
+    }
+
+    private fun splitForTts(text: String, limit: Int): List<String> {
+        if (text.isBlank()) return emptyList()
+        val result = mutableListOf<String>()
+        var remaining = text.trim()
+        while (remaining.isNotEmpty()) {
+            if (remaining.length <= limit) {
+                result.add(remaining)
+                break
+            }
+            var cut = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', '\n', ';', ':'), limit)
+            if (cut < limit / 2) cut = remaining.lastIndexOf(' ', limit)
+            if (cut < limit / 2) cut = limit
+            result.add(remaining.substring(0, cut).trim())
+            remaining = remaining.substring(cut).trimStart()
+        }
+        return result.filter { it.isNotBlank() }
     }
 
     private fun seekTo(target: Int) {
@@ -190,15 +234,22 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
             stopPlayback()
             return
         }
-        val id = "bookvoice_$index"
+        val id = "bookvoice_${System.currentTimeMillis()}_$index"
         currentUtteranceId = id
-        val result = tts?.speak(chunks[index], TextToSpeech.QUEUE_FLUSH, null, id)
-        if (result == TextToSpeech.ERROR) {
+        mark("SPEAK_REQUEST", "chunk=$index length=${chunks[index].length}")
+        val result = try {
+            tts?.speak(chunks[index], TextToSpeech.QUEUE_FLUSH, null, id)
+        } catch (e: Exception) {
+            mark("SPEAK_EXCEPTION", "${e.javaClass.simpleName}: ${e.localizedMessage}")
+            TextToSpeech.ERROR
+        }
+        if (result == TextToSpeech.ERROR || result == null) {
             showSpeechError("Android не смог начать озвучивание. Проверь движок и русский голос в настройках синтеза речи.")
         }
     }
 
     private fun pause() {
+        mark("PAUSE")
         paused = true
         pendingPlay = false
         currentUtteranceId = null
@@ -210,6 +261,7 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun stopPlayback() {
+        mark("STOP")
         paused = true
         pendingPlay = false
         currentUtteranceId = null
@@ -221,6 +273,7 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun showSpeechError(message: String) {
+        mark("PLAYBACK_ERROR", message)
         pendingPlay = false
         paused = true
         currentUtteranceId = null
@@ -266,9 +319,10 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
 
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onDestroy() {
+        mark("SERVICE_DESTROYED")
         currentUtteranceId = null
-        tts?.stop()
-        tts?.shutdown()
+        safeStopTts()
+        runCatching { tts?.shutdown() }
         super.onDestroy()
     }
 }
