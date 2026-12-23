@@ -101,7 +101,12 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
             TextToSpeech.LANG_NOT_SUPPORTED
         }
-        russianReady = languageResult >= TextToSpeech.LANG_AVAILABLE
+        // LANG_AVAILABLE is not enough on some vendor TTS engines: verify the
+        // locale that the engine actually activated before reading any book text.
+        val activeLocale = runCatching { engine.language }.getOrNull()
+            ?: russianVoice?.locale ?: russian
+        russianReady = languageResult >= TextToSpeech.LANG_AVAILABLE &&
+            activeLocale.language.equals("ru", ignoreCase = true)
         if (russianReady) {
             engine.setSpeechRate(1.0f)
             engine.setPitch(1.0f)
