@@ -77,6 +77,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         controls.addView(playerButton("Ⅱ  Пауза") { control(PlaybackService.ACTION_PAUSE) }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(7) })
         controls.addView(playerButton("■  Стоп") { control(PlaybackService.ACTION_STOP) }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(7) })
         player.addView(controls)
+        val skipSmall = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        skipSmall.addView(playerButton("↶  10 сек") { skipPlayback(-10) }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        skipSmall.addView(playerButton("↷  10 сек") { skipPlayback(10) }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(7) })
+        player.addView(skipSmall, margin(top = 5))
+        val skipLarge = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        skipLarge.addView(playerButton("↶  1 мин") { skipPlayback(-60) }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        skipLarge.addView(playerButton("↷  1 мин") { skipPlayback(60) }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(7) })
+        player.addView(skipLarge, margin(top = 4, bottom = 3))
         player.addView(playerButton("▤  Библиотека") {
             libraryScroll.visibility = android.view.View.VISIBLE
         }, margin(top = 8))
@@ -719,6 +727,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun playerButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label; textSize = 12f; isAllCaps = false; setTextColor(0xFFE8EDF2.toInt())
         background = rounded(0xFF202B36.toInt(), dp(13)); setOnClickListener { action() }
+    }
+
+    private fun skipPlayback(seconds: Int) {
+        val intent = Intent(this, PlaybackService::class.java).setAction(PlaybackService.ACTION_SKIP)
+            .putExtra(PlaybackService.EXTRA_SKIP_SECONDS, seconds)
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+        } catch (_: Exception) { toast("Не удалось перемотать") }
     }
 
     private fun control(action: String) {
