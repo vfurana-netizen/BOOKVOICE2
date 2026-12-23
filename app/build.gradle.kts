@@ -11,8 +11,8 @@ android {
         applicationId = "ru.bookvoice.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.9.0"
+        versionCode = 10
+        versionName = "0.10.0"
     }
 
     compileOptions {
@@ -23,9 +23,16 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
 }
 
 dependencies {
+    implementation(files("libs/sherpa_onnx-release.aar"))
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 }
