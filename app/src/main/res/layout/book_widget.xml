@@ -1,15 +1,16 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#20232B"
-    android:padding="4dp">
+    android:background="#071B22"
+    android:padding="3dp">
     <TextView
         android:id="@+id/widget_button"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:gravity="center"
         android:text="▶"
-        android:textColor="#FFFFFF"
-        android:textSize="30sp"
-        android:background="#343945"/>
+        android:textColor="#E5FFFF"
+        android:textSize="27sp"
+        android:textStyle="bold"
+        android:background="@drawable/book_widget_button"/>
 </FrameLayout>
