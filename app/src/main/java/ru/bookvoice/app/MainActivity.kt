@@ -14,6 +14,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
 import java.util.Locale
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
@@ -306,7 +307,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val voices = runCatching {
                     engineDiscoveryTts?.voices.orEmpty()
                         .filter { it.locale.language.equals("ru", true) }
-                        .sortedWith(compareBy<TextToSpeech.Voice> { it.isNetworkConnectionRequired }.thenBy { it.name })
+                        .sortedWith(compareBy<Voice> { it.isNetworkConnectionRequired }.thenBy { it.name })
                 }.getOrDefault(emptyList())
                 if (voices.isEmpty()) {
                     statusView.text = "Этот движок не предоставляет русские голоса. Выбери другой движок или установи русский пакет."
