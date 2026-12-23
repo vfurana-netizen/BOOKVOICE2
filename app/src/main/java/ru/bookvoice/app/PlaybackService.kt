@@ -16,6 +16,8 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_PAUSE = "ru.bookvoice.app.PAUSE"
         const val ACTION_TOGGLE = "ru.bookvoice.app.TOGGLE"
         const val ACTION_STOP = "ru.bookvoice.app.STOP"
+        const val ACTION_SEEK = "ru.bookvoice.app.SEEK"
+        const val EXTRA_SEEK_INDEX = "seek_index"
         const val CHANNEL = "bookvoice_playback"
         const val NOTIFICATION_ID = 71
         const val PREFS = "bookvoice"
@@ -59,6 +61,7 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
         when (intent?.action) {
             ACTION_PAUSE -> pause()
             ACTION_STOP -> stopPlayback()
+            ACTION_SEEK -> seekTo(intent.getIntExtra(EXTRA_SEEK_INDEX, 0))
             ACTION_TOGGLE -> if (paused || !isSpeaking()) startOrResume() else pause()
             ACTION_PLAY, null -> startOrResume()
         }
@@ -155,6 +158,25 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, true).apply()
         startForeground(NOTIFICATION_ID, notification("Чтение на русском языке"))
         speakCurrent()
+        updateWidget()
+    }
+
+    private fun seekTo(target: Int) {
+        val file = File(filesDir, "current_book.txt")
+        if (chunks.isEmpty() && file.exists()) {
+            val text = file.readText()
+            chunks = text.chunked(TextToSpeech.getMaxSpeechInputLength() - 100)
+        }
+        if (chunks.isEmpty()) return
+        index = target.coerceIn(0, chunks.lastIndex)
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(KEY_POSITION, index).apply()
+        val shouldResume = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_PLAYING, false)
+        if (shouldResume && ready && russianReady) {
+            paused = false
+            speakCurrent()
+        } else {
+            paused = true
+        }
         updateWidget()
     }
 
