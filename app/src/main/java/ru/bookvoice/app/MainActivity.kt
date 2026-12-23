@@ -258,55 +258,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         panel.addView(value)
 
-        val voiceNames = arrayOf(
-            "Ирина · рассказчик (женский)",
-            "Денис · разговорный (мужской)",
-            "Софья · разговорный (женский)",
-            "Вера · разговорный (женский)",
-            "Сергей · поддержка (мужской)",
-            "Василий · поддержка (мужской)"
-        )
-        val voiceIds = arrayOf("irina", "denis", "sofia", "vera", "sergey", "vasily")
-        val roleIds = arrayOf("narrator", "casual", "casual", "casual", "support", "support")
-        val savedVoice = prefs.getString("yandex_voice", "irina") ?: "irina"
-        val voiceIndex = voiceIds.indexOf(savedVoice).coerceAtLeast(0)
-        val voiceButton = playerButton("Онлайн-голос: " + voiceNames[voiceIndex]) {
-            AlertDialog.Builder(this)
-                .setTitle("Голос Yandex LiveTTS")
-                .setSingleChoiceItems(voiceNames, voiceIds.indexOf(prefs.getString("yandex_voice", "irina")).coerceAtLeast(0)) { dialog, which ->
-                    prefs.edit().putString("yandex_voice", voiceIds[which])
-                        .putString("yandex_role", roleIds[which]).apply()
-                    dialog.dismiss()
-                    showVoiceSettings()
-                }
-                .setNegativeButton("Закрыть", null)
-                .show()
-        }
-        panel.addView(voiceButton, margin(top = 10, bottom = 8))
-
-        val apiKeyInput = android.widget.EditText(this).apply {
-            hint = "API-ключ сервисного аккаунта Yandex Cloud"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setSingleLine(true)
-            textSize = 13f
-            setTextColor(0xFFF4F0E8.toInt())
-            setHintTextColor(0xFF8999A8.toInt())
-        }
-        panel.addView(apiKeyInput, margin(bottom = 6))
+        val ruVoicePackage = "ru.kost.ruvoice"
+        val ruVoiceInstalled = runCatching {
+            packageManager.queryIntentServices(
+                Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),
+                android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
+            ).any { it.serviceInfo?.packageName == ruVoicePackage }
+        }.getOrDefault(false)
         panel.addView(TextView(this).apply {
-            text = if (SpeechKitKeyStore.readApiKey(this@MainActivity).isNotBlank())
-                "Ключ уже сохранён и зашифрован на устройстве. Введи новый только для замены."
-            else "Без ключа приложение продолжит читать встроенным офлайн-голосом Piper."
-            textSize = 11f
+            text = if (ruVoiceInstalled)
+                "RuVoice / Silero обнаружен. BOOKVOICE будет использовать его автоматически. Голоса и словарь ударений настраиваются в RuVoice."
+            else
+                "Для выразительного офлайн-чтения установи RuVoice TTS. Полная версия около 244 МБ, API-ключ и интернет для чтения не нужны."
+            textSize = 12f
             setTextColor(0xFF9BAAB7.toInt())
-        }, margin(bottom = 4))
-
-        val clearCloud = android.widget.CheckBox(this).apply {
-            text = "Отключить онлайн-голос и удалить ключ"
-            setTextColor(0xFFE2C18A.toInt())
-            buttonTintList = android.content.res.ColorStateList.valueOf(0xFFE2C18A.toInt())
-        }
-        panel.addView(clearCloud)
+        }, margin(top = 10, bottom = 6))
+        panel.addView(playerButton(
+            if (ruVoiceInstalled) "Настроить голоса RuVoice" else "Установить RuVoice · Silero"
+        ) {
+            if (ruVoiceInstalled) {
+                try {
+                    startActivity(Intent("android.speech.tts.engine.CONFIGURE_ENGINE").setPackage(ruVoicePackage))
+                } catch (_: Exception) {
+                    startActivity(Intent(TextToSpeech.Engine.ACTION_TTS_SETTINGS))
+                }
+            } else {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
+                    "https://github.com/kost-t-human/ruvoice-tts/releases/download/v1.1.7/ruvoice-tts-1.1.7.apk"
+                )))
+            }
+        }, margin(top = 4, bottom = 8))
 
         val speed = SeekBar(this).apply {
             max = 70
@@ -332,14 +313,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("Сохранить") { _, _ ->
                 val rate = 0.65f + speed.progress / 100f
                 prefs.edit().putFloat(PlaybackService.KEY_SPEED, rate).apply()
-                if (clearCloud.isChecked) {
-                    SpeechKitKeyStore.clearApiKey(this)
-                } else if (apiKeyInput.text.toString().isNotBlank()) {
-                    SpeechKitKeyStore.saveApiKey(this, apiKeyInput.text.toString().trim())
-                }
-                toast(if (SpeechKitKeyStore.readApiKey(this).isNotBlank())
-                    "Настройки сохранены. Онлайн-голос включён."
-                else "Настройки сохранены. Используется офлайн-голос.")
+                toast("Настройки сохранены. Для Silero установи RuVoice, если он ещё не установлен.")
             }
             .setNegativeButton("Отмена", null)
             .show()
