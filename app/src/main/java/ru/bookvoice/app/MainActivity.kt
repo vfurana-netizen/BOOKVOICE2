@@ -126,7 +126,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showVoiceSettings() {
         val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
-        val voices = arrayOf("Мужской · Ruslan (Piper)", "Женский · Irina (Piper)")
+        val voices = arrayOf("Мужской · G6000 (Piper)", "Женский · Mari (Piper)")
         val saved = prefs.getString(PlaybackService.KEY_PIPER_VOICE, PiperSpeechEngine.RUSLAN)
         val selected = if (saved == PiperSpeechEngine.IRINA) 1 else 0
         AlertDialog.Builder(this)
