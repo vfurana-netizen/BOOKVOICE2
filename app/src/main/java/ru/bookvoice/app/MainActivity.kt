@@ -426,6 +426,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             runCatching { startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)) }
             return
         }
+        // Do not trust LANG_AVAILABLE alone: some OEM engines report Russian support
+        // while leaving the active synthesis locale set to English or Chinese.
+        val activeLocale = runCatching { engine.language }.getOrNull()
+            ?: russianVoice?.locale
+        if (activeLocale?.language?.equals("ru", ignoreCase = true) != true) {
+            val actual = activeLocale?.toLanguageTag() ?: "не определён"
+            statusView.text = "Озвучивание остановлено: движок выбрал язык $actual вместо русского. Выбери другой TTS-движок или установи русский голос."
+            toast("Движок не переключился на русский язык")
+            return
+        }
         engine.setSpeechRate(1.0f)
         engine.setPitch(1.0f)
         val sample = "Проверка русского голоса. Сейчас приложение читает текст на русском языке. Один, два, три. Проверка связи."
