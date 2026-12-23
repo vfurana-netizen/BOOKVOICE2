@@ -102,7 +102,7 @@ class PlaybackService : Service() {
             val savedPosition = if (bookId.isNotBlank()) {
                 positionPrefs.getInt("position_$bookId", positionPrefs.getInt(KEY_POSITION, 0))
             } else positionPrefs.getInt(KEY_POSITION, 0)
-            index = savedPosition.coerceIn(0, chunks.lastIndex)
+            index = if (savedPosition >= chunks.size) 0 else savedPosition.coerceIn(0, chunks.lastIndex)
             mark("BOOK_CHUNKED", "chars=${text.length} chunks=${chunks.size}")
         }
 
