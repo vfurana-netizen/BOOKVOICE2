@@ -82,6 +82,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }, margin(top = 8))
         player.addView(playerButton("Aa  Страница чтения") { showReadingPage() },
             LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
+        player.addView(playerButton("⚙  Настройки голоса и скорости") { showVoiceSettings() },
+            LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
         seekBar = SeekBar(this).apply {
             max = 1000
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -147,13 +149,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         progressHandler.removeCallbacks(progressTick); progressHandler.post(progressTick)
     }
 
+    private fun splitTextForDisplay(source: String, limit: Int): List<String> {
+        if (source.isBlank()) return emptyList()
+        val result = mutableListOf<String>()
+        var remaining = source.trim()
+        while (remaining.isNotEmpty()) {
+            if (remaining.length <= limit) {
+                result.add(remaining)
+                break
+            }
+            var cut = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', '…', '\\n', ';', ':'), limit)
+            if (cut < limit / 2) cut = remaining.lastIndexOf(' ', limit)
+            if (cut < limit / 2) cut = limit
+            result.add(remaining.substring(0, cut).trim())
+            remaining = remaining.substring(cut).trimStart()
+        }
+        return result.filter { it.isNotBlank() }
+    }
+
     private fun showReadingPage() {
         val text = runCatching { java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8) }.getOrNull()
         if (text.isNullOrBlank()) {
             toast("Сначала выбери книгу")
             return
         }
-        val chunks = text.chunked(700)
+        val chunks = splitTextForDisplay(text, 700)
         val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
         val bookId = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
         val saved = if (bookId.isNotBlank()) prefs.getInt("position_" + bookId, prefs.getInt(PlaybackService.KEY_POSITION, 0))
@@ -376,6 +396,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val savedPosition = prefs.getInt("position_" + book.id, 0)
             prefs.edit()
                 .putString(PlaybackService.KEY_BOOK_ID, book.id)
+                .putString("current_book_title", book.title)
                 .putInt(PlaybackService.KEY_POSITION, savedPosition)
                 .putBoolean(PlaybackService.KEY_PLAYING, false)
                 .apply()
@@ -420,6 +441,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         renderLibrary()
+        if (importedCount > 0) libraryScroll.visibility = android.view.View.VISIBLE
         statusView.text = "Добавлено: " + importedCount + " из " + uris.size +
             if (errors.isEmpty()) " • библиотека обновлена" else " • ошибок: " + errors.size
         if (importedCount > 0) toast("Добавлено книг: " + importedCount)
