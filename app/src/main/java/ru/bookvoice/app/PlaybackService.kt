@@ -116,7 +116,7 @@ class PlaybackService : Service() {
                 if (!marker.exists()) {
                     modelDir.deleteRecursively()
                     copyAssetFolder(MODEL_ASSET_DIR, modelDir)
-                    marker.writeText("sherpa-onnx-v2.0.4")
+                    marker.writeText("sherpa-onnx-v1.13.8")
                 }
                 val model = File(modelDir, "ru_RU-ruslan-medium.onnx")
                 val tokens = File(modelDir, "tokens.txt")
@@ -141,7 +141,7 @@ class PlaybackService : Service() {
                 mainHandler.post {
                     engine = created
                     initializing = false
-                    mark("MODEL_READY", "lang=${created.lang()} sampleRate=${created.sampleRate()}")
+                    mark("MODEL_READY", "sampleRate=${created.sampleRate()}")
                     if (pendingPlay) {
                         pendingPlay = false
                         speakCurrent()
