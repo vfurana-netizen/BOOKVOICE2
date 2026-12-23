@@ -110,7 +110,7 @@ class PiperSpeechEngine(private val context: Context) {
         destination.parentFile?.mkdirs()
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {
             connectTimeout = 30_000
-            readTimeout = 120_000
+            readTimeout = 300_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "BOOKVOICE/0.7")
         }
