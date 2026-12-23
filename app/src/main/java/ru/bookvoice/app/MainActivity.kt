@@ -137,7 +137,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun getCurrentTextLength(): Int = runCatching {
-        java.io.File(filesDir, "current_book.txt").takeIf { it.exists() }?.length()?.toInt() ?: 0
+        java.io.File(filesDir, "current_book.txt").takeIf { it.exists() }?.readText()?.length ?: 0
     }.getOrDefault(0)
 
     private fun getCurrentChunkCount(): Int {
@@ -431,8 +431,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val sample = "Проверка русского голоса. Сейчас приложение читает текст на русском языке. Один, два, три. Проверка связи."
         val speakResult = engine.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "bookvoice_russian_test")
         val activeVoice = runCatching { engine.voice?.name ?: "системный голос" }.getOrDefault("неизвестен")
+        val activeLocale = runCatching { engine.voice?.locale?.toLanguageTag() ?: "не определён" }.getOrDefault("неизвестен")
+        val engineName = runCatching { engine.defaultEngine ?: "системный движок" }.getOrDefault("неизвестен")
         statusView.text = if (speakResult == TextToSpeech.SUCCESS)
-            "Тест отправлен в движок. Голос: $activeVoice"
+            "Движок: $engineName · Голос: $activeVoice · Язык: $activeLocale"
         else "Русский голос найден, но Android не начал воспроизведение."
     }
 
