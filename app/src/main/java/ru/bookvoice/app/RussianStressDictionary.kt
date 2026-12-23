@@ -20,19 +20,24 @@ class RussianStressDictionary private constructor(
     private val offsetsOffset: Long,
     private val dataOffset: Long
 ) : Closeable {
-    private val wordPattern = Regex("[\\p{L}\\p{M}]+", RegexOption.UNICODE_CASE)
+    private val wordPattern = Regex("[+\\p{L}\\p{M}]+")
 
     fun apply(text: String): String {
         return wordPattern.replace(text) { match ->
             val word = match.value
-            // Preserve user-supplied stress and the explicit ё spelling.
-            if ('\u0301' in word || word.any { it == 'ё' || it == 'Ё' }) return@replace word
+            if ('+' in word) return@replace word
+            if ('\u0301' in word) return@replace toPiperStress(word)
+            // An explicit ё already identifies the stressed vowel.
+            if (word.any { it == 'ё' || it == 'Ё' }) return@replace word
             val stressed = lookup(word.lowercase(Locale.ROOT)) ?: return@replace word
             if (stressed.replace("\\u0301", "").length == word.length) {
-                restoreCase(word, stressed)
+                toPiperStress(restoreCase(word, stressed))
             } else word
         }
     }
+
+    private fun toPiperStress(value: String): String =
+        Regex("([аеёиоуыэюяАЕЁИОУЫЭЮЯ])\\u0301").replace(value) { "+${it.groupValues[1]}" }
 
     private fun restoreCase(source: String, stressed: String): String {
         if (source.isEmpty()) return stressed
