@@ -25,7 +25,9 @@ class PlaybackService : Service() {
         const val ACTION_TOGGLE = "ru.bookvoice.app.TOGGLE"
         const val ACTION_STOP = "ru.bookvoice.app.STOP"
         const val ACTION_SEEK = "ru.bookvoice.app.SEEK"
+        const val ACTION_SKIP = "ru.bookvoice.app.SKIP"
         const val EXTRA_SEEK_INDEX = "seek_index"
+        const val EXTRA_SKIP_SECONDS = "skip_seconds"
         const val CHANNEL = "bookvoice_playback"
         const val NOTIFICATION_ID = 71
         const val PREFS = "bookvoice"
@@ -52,6 +54,9 @@ class PlaybackService : Service() {
     @Volatile private var serviceDestroyed = false
     private var chunks: List<String> = emptyList()
     private var index = 0
+    private var baseCharOffset = 0
+    @Volatile private var chunkStartedAtMs = 0L
+    @Volatile private var chunkDurationMs = 1L
     private var paused = true
     private var pendingPlay = false
 
@@ -75,6 +80,7 @@ class PlaybackService : Service() {
             ACTION_PAUSE -> pause()
             ACTION_STOP -> stopPlayback()
             ACTION_SEEK -> seekTo(intent.getIntExtra(EXTRA_SEEK_INDEX, 0))
+            ACTION_SKIP -> skipBySeconds(intent.getIntExtra(EXTRA_SKIP_SECONDS, 0))
             ACTION_TOGGLE -> if (paused) startOrResume() else pause()
             ACTION_PLAY, null -> startOrResume()
         }
@@ -94,18 +100,22 @@ class PlaybackService : Service() {
                 showSpeechError("Не удалось прочитать файл книги: ${it.localizedMessage}")
                 return
             }
-            chunks = splitForTts(text, CHUNK_LIMIT)
+            val positionPrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+            val bookId = positionPrefs.getString(KEY_BOOK_ID, "").orEmpty()
+            baseCharOffset = if (bookId.isNotBlank()) positionPrefs.getInt("position_chars_$bookId", 0) else 0
+            baseCharOffset = baseCharOffset.coerceIn(0, text.length)
+            chunks = splitForTts(text.substring(baseCharOffset), CHUNK_LIMIT)
+            if (chunks.isEmpty()) {
+                baseCharOffset = 0
+                chunks = splitForTts(text, CHUNK_LIMIT)
+            }
             if (chunks.isEmpty()) {
                 showSpeechError("В книге не найден текст для чтения.")
                 return
             }
-            val positionPrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-            val bookId = positionPrefs.getString(KEY_BOOK_ID, "").orEmpty()
-            val savedPosition = if (bookId.isNotBlank()) {
-                positionPrefs.getInt("position_$bookId", positionPrefs.getInt(KEY_POSITION, 0))
-            } else positionPrefs.getInt(KEY_POSITION, 0)
-            index = if (savedPosition >= chunks.size) 0 else savedPosition.coerceIn(0, chunks.lastIndex)
-            mark("BOOK_CHUNKED", "chars=${text.length} chunks=${chunks.size}")
+            val savedPosition = if (bookId.isNotBlank()) positionPrefs.getInt("position_$bookId", positionPrefs.getInt(KEY_POSITION, 0)) else positionPrefs.getInt(KEY_POSITION, 0)
+            index = if (baseCharOffset > 0) 0 else if (savedPosition >= chunks.size) 0 else savedPosition.coerceIn(0, chunks.lastIndex)
+            mark("BOOK_CHUNKED", "chars=${text.length} chunks=${chunks.size} offset=$baseCharOffset")
         }
 
         val cloudKey = SpeechKitKeyStore.readApiKey(this)
@@ -231,6 +241,8 @@ class PlaybackService : Service() {
             return
         }
         val text = chunks[index]
+        chunkStartedAtMs = System.currentTimeMillis()
+        chunkDurationMs = (text.length / 15.0 * 1000.0).toLong().coerceAtLeast(1000)
         val token = ++playbackToken
         paused = false
         pendingPlay = false
@@ -311,12 +323,7 @@ class PlaybackService : Service() {
                     mainHandler.post {
                         if (token == playbackToken && !paused) {
                             index++
-                            val progressPrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-                            val activeBookId = progressPrefs.getString(KEY_BOOK_ID, "").orEmpty()
-                            progressPrefs.edit().apply {
-                                putInt(KEY_POSITION, index)
-                                if (activeBookId.isNotBlank()) putInt("position_$activeBookId", index)
-                            }.apply()
+                            savePlaybackPosition()
                             updateWidget()
                             if (index < chunks.size) speakCurrent() else stopPlayback()
                         }
@@ -383,6 +390,8 @@ class PlaybackService : Service() {
                         )
                         player.setOnPreparedListener { prepared ->
                             if (token == playbackToken && !paused) {
+                                chunkStartedAtMs = System.currentTimeMillis()
+                                chunkDurationMs = prepared.duration.toLong().coerceAtLeast(1000)
                                 prepared.start()
                                 mark("YANDEX_TTS_PLAYING", "chunk=$index")
                             } else {
@@ -443,13 +452,60 @@ class PlaybackService : Service() {
         }
     }
 
+    private fun absoluteCharPosition(): Int =
+        (baseCharOffset + chunks.take(index.coerceIn(0, chunks.size)).sumOf { it.length + 1 }).coerceAtLeast(0)
+
     private fun savePlaybackPosition() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val activeBookId = prefs.getString(KEY_BOOK_ID, "").orEmpty()
         prefs.edit().apply {
             putInt(KEY_POSITION, index)
-            if (activeBookId.isNotBlank()) putInt("position_$activeBookId", index)
+            if (activeBookId.isNotBlank()) {
+                putInt("position_$activeBookId", index)
+                putInt("position_chars_$activeBookId", absoluteCharPosition())
+            }
         }.apply()
+    }
+
+    private fun skipBySeconds(seconds: Int) {
+        if (seconds == 0) return
+        val book = File(filesDir, "current_book.txt")
+        if (!book.exists()) return
+        val fullText = runCatching { book.readText(Charsets.UTF_8) }.getOrNull() ?: return
+        if (chunks.isEmpty()) {
+            val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+            val id = prefs.getString(KEY_BOOK_ID, "").orEmpty()
+            baseCharOffset = if (id.isNotBlank()) prefs.getInt("position_chars_$id", 0) else 0
+            baseCharOffset = baseCharOffset.coerceIn(0, fullText.length)
+            chunks = splitForTts(fullText.substring(baseCharOffset), CHUNK_LIMIT)
+            index = 0
+        }
+        if (chunks.isEmpty()) return
+        val wasPlaying = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_PLAYING, false)
+        val currentChunk = chunks.getOrNull(index).orEmpty()
+        val elapsedMs = if (chunkStartedAtMs > 0L) (System.currentTimeMillis() - chunkStartedAtMs).coerceAtLeast(0) else 0L
+        val fraction = (elapsedMs.toDouble() / chunkDurationMs.coerceAtLeast(1)).coerceIn(0.0, 1.0)
+        val withinChunk = (currentChunk.length * fraction).toInt()
+        val currentAbsolute = (baseCharOffset + chunks.take(index).sumOf { it.length + 1 } + withinChunk).coerceIn(0, fullText.length)
+        val target = (currentAbsolute + seconds * 15).coerceIn(0, fullText.length)
+        playbackToken++
+        audioTrack?.let { runCatching { it.pause(); it.flush(); it.release() } }
+        audioTrack = null
+        releaseCloudPlayer()
+        baseCharOffset = target
+        chunks = splitForTts(fullText.substring(target), CHUNK_LIMIT)
+        index = 0
+        chunkStartedAtMs = 0L
+        savePlaybackPosition()
+        if (wasPlaying && chunks.isNotEmpty()) {
+            paused = false
+            startOrResume()
+        } else {
+            paused = true
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, false).apply()
+            updateWidget()
+        }
+        mark("SKIP", "seconds=$seconds targetChar=$target")
     }
 
     private fun releaseCloudPlayer() {
@@ -494,12 +550,7 @@ class PlaybackService : Service() {
         audioTrack = null
         releaseCloudPlayer()
         index = target.coerceIn(0, chunks.lastIndex)
-        val progressPrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        val activeBookId = progressPrefs.getString(KEY_BOOK_ID, "").orEmpty()
-        progressPrefs.edit().apply {
-            putInt(KEY_POSITION, index)
-            if (activeBookId.isNotBlank()) putInt("position_$activeBookId", index)
-        }.apply()
+        savePlaybackPosition()
         if (shouldResume) startOrResume() else paused = true
         updateWidget()
     }
