@@ -46,6 +46,7 @@ class PlaybackService : Service() {
     @Volatile private var playbackToken = 0
     @Volatile private var audioTrack: AudioTrack? = null
     @Volatile private var cloudPlayer: android.media.MediaPlayer? = null
+    @Volatile private var forceOfflineForSession = false
     private var engine: OfflineTts? = null
     private var initializing = false
     @Volatile private var serviceDestroyed = false
@@ -108,7 +109,7 @@ class PlaybackService : Service() {
         }
 
         val cloudKey = SpeechKitKeyStore.readApiKey(this)
-        if (cloudKey.isNotBlank()) {
+        if (cloudKey.isNotBlank() && !forceOfflineForSession) {
             pendingPlay = false
             speakCloudCurrent()
             return
@@ -420,9 +421,22 @@ class PlaybackService : Service() {
                 }
             } catch (e: Throwable) {
                 if (token == playbackToken) {
+                    val networkFailure = generateSequence(e as Throwable?) { it.cause }.any {
+                        it is java.net.UnknownHostException ||
+                            it is java.net.SocketTimeoutException ||
+                            it is java.net.ConnectException
+                    } || (e.localizedMessage ?: "").contains("HTTP 5")
                     mainHandler.post {
                         mark("YANDEX_TTS_ERROR", "${e.javaClass.simpleName}: ${e.localizedMessage}")
-                        showSpeechError("Ошибка Yandex SpeechKit: ${e.localizedMessage ?: e.javaClass.simpleName}. Проверь интернет и API-ключ.")
+                        if (networkFailure) {
+                            // Keep the cloud key, but fall back to the bundled Piper voice
+                            // for this service session when the network/service is unavailable.
+                            forceOfflineForSession = true
+                            updateNotification("Нет связи с Яндексом · переключаемся на офлайн")
+                            startOrResume()
+                        } else {
+                            showSpeechError("Ошибка Yandex SpeechKit: ${e.localizedMessage ?: e.javaClass.simpleName}. Проверь API-ключ и права доступа.")
+                        }
                     }
                 }
             }

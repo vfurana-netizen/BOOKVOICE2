@@ -30,7 +30,7 @@ object YandexSpeechKitClient {
             .put("model", "livetts")
             .put("text", text)
             .put("hints", hints)
-            .put("unsafe_mode", true)
+            .put("unsafeMode", true)
 
         val connection = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
