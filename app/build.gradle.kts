@@ -11,8 +11,8 @@ android {
         applicationId = "ru.bookvoice.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.7.0"
+        versionCode = 8
+        versionName = "0.8.0"
 
         // BOOKVOICE is being validated on the user's arm64 Android phone.
         // Exclude unused x86/32-bit native runtimes from this debug APK.
