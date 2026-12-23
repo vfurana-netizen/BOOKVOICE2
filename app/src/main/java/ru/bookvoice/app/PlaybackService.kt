@@ -157,8 +157,9 @@ class PlaybackService : Service() {
         paused = true
         requestToken.incrementAndGet()
         playbackTask?.cancel(true)
-        speech?.release()
-        speech = PiperSpeechEngine(this)
+        val engine = speech
+        speech = null
+        if (engine != null) worker.submit { engine.release() }
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, false).apply()
         stopForeground(STOP_FOREGROUND_REMOVE)
         updateWidget()
@@ -212,8 +213,14 @@ class PlaybackService : Service() {
     override fun onDestroy() {
         requestToken.incrementAndGet()
         playbackTask?.cancel(true)
-        speech?.release()
-        worker.shutdownNow()
+        speech?.stop()
+        // Release the native ONNX session on the same serial worker, after any
+        // in-flight synthesis has returned. Releasing it from the main thread
+        // while JNI is generating audio can crash the process.
+        val engine = speech
+        speech = null
+        if (engine != null) worker.submit { engine.release() }
+        worker.shutdown()
         super.onDestroy()
     }
 }
