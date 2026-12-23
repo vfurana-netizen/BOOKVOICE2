@@ -13,8 +13,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 
-class MainActivity : Activity() {
+class MainActivity : Activity(), TextToSpeech.OnInitListener {
+    private var voiceTestTts: TextToSpeech? = null
+
     private lateinit var page: LinearLayout
     private lateinit var countView: TextView
     private lateinit var currentView: TextView
@@ -104,6 +108,15 @@ class MainActivity : Activity() {
         controls.addView(playerButton("■") { control(PlaybackService.ACTION_STOP) },
             LinearLayout.LayoutParams(dp(54), dp(50)).apply { leftMargin = dp(8) })
         page.addView(controls)
+        page.addView(playerButton("Проверить русский голос") {
+            voiceTestTts?.shutdown()
+            voiceTestTts = TextToSpeech(this, this)
+            statusView.text = "Проверяем доступность русского голоса Android…"
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        page.addView(playerButton("Настройки голосов Android") {
+            try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
+            catch (_: Exception) { toast("Открой настройки Android → Синтез речи") }
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         page.addView(TextView(this).apply {
             text = "ОФЛАЙН-ЧТЕНИЕ  ·  БЕЗ РЕКЛАМЫ"; textSize = 9f; letterSpacing = 0.12f
             gravity = Gravity.CENTER; setTextColor(0xFF637484.toInt())
@@ -176,6 +189,8 @@ class MainActivity : Activity() {
     private fun selectBook(book: LibraryBook) {
         try {
             val text = BookLibrary.loadText(this, book)
+            // Destroy the previous playback session so its cached chunks cannot continue the old book.
+            stopService(Intent(this, PlaybackService::class.java))
             openFileOutput("current_book.txt", MODE_PRIVATE).use { it.write(text.toByteArray(Charsets.UTF_8)) }
             getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE).edit()
                 .putInt(PlaybackService.KEY_POSITION, 0)
@@ -226,6 +241,46 @@ class MainActivity : Activity() {
         if (importedCount > 0) toast("Добавлено книг: " + importedCount)
         if (errors.isNotEmpty()) AlertDialog.Builder(this).setTitle("Некоторые файлы не импортированы")
             .setMessage(errors.take(6).joinToString("\n")).setPositiveButton("Понятно", null).show()
+    }
+
+
+    override fun onInit(status: Int) {
+        val engine = voiceTestTts ?: return
+        if (status != TextToSpeech.SUCCESS) {
+            statusView.text = "Не удалось запустить движок синтеза речи Android."
+            toast("Ошибка запуска синтеза речи")
+            return
+        }
+        val russianVoice = runCatching {
+            engine.voices?.filter { it.locale.language.equals("ru", true) }
+                ?.sortedBy { it.isNetworkConnectionRequired }?.firstOrNull()
+        }.getOrNull()
+        val result = runCatching {
+            if (russianVoice != null) {
+                engine.voice = russianVoice
+                engine.setLanguage(russianVoice.locale)
+            } else engine.setLanguage(Locale("ru", "RU"))
+        }.getOrElse { TextToSpeech.LANG_NOT_SUPPORTED }
+        if (result < TextToSpeech.LANG_AVAILABLE) {
+            statusView.text = "Русские голосовые данные не установлены. Открой настройки голосов Android и установи русский язык."
+            toast("Русский голос не найден. Нужна установка голосовых данных.")
+            runCatching { startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)) }
+            return
+        }
+        engine.setSpeechRate(1.0f)
+        engine.setPitch(1.0f)
+        val sample = "Проверка русского голоса. BOOKVOICE готов читать книги на русском языке."
+        val speakResult = engine.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "bookvoice_russian_test")
+        statusView.text = if (speakResult == TextToSpeech.SUCCESS)
+            "Русский голос доступен. Сейчас прозвучит проверочная фраза."
+        else "Русский голос найден, но Android не начал воспроизведение."
+    }
+
+    override fun onDestroy() {
+        voiceTestTts?.stop()
+        voiceTestTts?.shutdown()
+        voiceTestTts = null
+        super.onDestroy()
     }
 
     private fun queryDisplayName(uri: android.net.Uri): String? = try {
