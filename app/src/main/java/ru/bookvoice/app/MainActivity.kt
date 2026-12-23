@@ -117,7 +117,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(statusView, margin(top = 9, bottom = 16))
         libraryGrid = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
         page.addView(libraryGrid, LinearLayout.LayoutParams(-1, -2))
-        page.addView(playerButton("Настройки русского голоса") { showVoiceSettings() },
+        page.addView(playerButton("Голос: Руслан · офлайн") { showVoiceSettings() },
             LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(18) })
         page.addView(TextView(this).apply {
             text = "ОФЛАЙН-ЧТЕНИЕ  ·  БЕЗ РЕКЛАМЫ"; textSize = 9f; letterSpacing = 0.12f
@@ -129,16 +129,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showVoiceSettings() {
-        val items = arrayOf("Выбрать движок озвучки", "Выбрать русский голос", "Проверить русский голос", "Настройки синтеза речи Android")
-        AlertDialog.Builder(this).setTitle("Голос и озвучка").setItems(items) { _, which ->
-            when (which) {
-                0 -> showEnginePicker()
-                1 -> showVoicePicker()
-                2 -> startVoiceTest()
-                3 -> try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
-                    catch (_: Exception) { toast("Открой настройки Android → Синтез речи") }
-            }
-        }.show()
+        AlertDialog.Builder(this)
+            .setTitle("Русский голос BOOKVOICE")
+            .setMessage("Встроенный голос Piper · Руслан (среднее качество).\\n\\nОзвучка работает внутри приложения через sherpa-onnx, без системного китайского TTS и без интернета во время чтения.")
+            .setPositiveButton("Понятно", null)
+            .show()
     }
 
     private fun getCurrentTextLength(): Int = runCatching {
@@ -147,7 +142,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun getCurrentChunkCount(): Int {
         val length = getCurrentTextLength()
-        val chunkSize = TextToSpeech.getMaxSpeechInputLength() - 100
+        val chunkSize = 700
         return if (length <= 0) 0 else (length + chunkSize - 1) / chunkSize
     }
 
