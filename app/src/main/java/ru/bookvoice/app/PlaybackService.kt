@@ -21,6 +21,7 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
         const val PREFS = "bookvoice"
         const val KEY_POSITION = "position"
         const val KEY_PLAYING = "playing"
+        const val KEY_TTS_ENGINE = "tts_engine_package"
     }
 
     private var tts: TextToSpeech? = null
@@ -35,7 +36,13 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        tts = TextToSpeech(this, this)
+        val selectedEngine = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getString(KEY_TTS_ENGINE, "").orEmpty()
+        tts = if (selectedEngine.isBlank()) TextToSpeech(this, this)
+        else runCatching { TextToSpeech(this, this, selectedEngine) }.getOrElse {
+            showSpeechError("Не удалось запустить выбранный движок озвучки. Выбери другой в BOOKVOICE.")
+            null
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
