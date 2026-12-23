@@ -106,7 +106,7 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
         val activeLocale = runCatching { engine.voice?.locale ?: engine.language }.getOrNull()
             ?: russianVoice?.locale
         russianReady = languageResult >= TextToSpeech.LANG_AVAILABLE &&
-            activeLocale.language.equals("ru", ignoreCase = true)
+            activeLocale?.language.equals("ru", ignoreCase = true)
         if (russianReady) {
             engine.setSpeechRate(1.0f)
             engine.setPitch(1.0f)
