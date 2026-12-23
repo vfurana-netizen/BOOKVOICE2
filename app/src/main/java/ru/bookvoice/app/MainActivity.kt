@@ -29,6 +29,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var countView: TextView
     private lateinit var currentView: TextView
     private lateinit var libraryGrid: GridLayout
+    private lateinit var libraryScroll: ScrollView
     private lateinit var statusView: TextView
     private lateinit var seekBar: SeekBar
     private lateinit var elapsedView: TextView
@@ -45,6 +46,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             java.io.File(filesDir, "playback_diagnostic.txt").takeIf { it.exists() }?.readText()
         }.getOrNull()
         if (!diagnostic.isNullOrBlank()) statusView.text = "Последняя диагностика: $diagnostic"
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::libraryGrid.isInitialized) renderLibrary()
+        if (::currentView.isInitialized) {
+            val title = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+                .getString("current_book_title", null)
+            if (!title.isNullOrBlank()) currentView.text = title
+        }
     }
 
     private fun buildScreen() {
@@ -66,6 +77,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         controls.addView(playerButton("Ⅱ  Пауза") { control(PlaybackService.ACTION_PAUSE) }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(7) })
         controls.addView(playerButton("■  Стоп") { control(PlaybackService.ACTION_STOP) }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(7) })
         player.addView(controls)
+        player.addView(playerButton("▤  Библиотека") {
+            libraryScroll.visibility = android.view.View.VISIBLE
+        }, margin(top = 8))
+        player.addView(playerButton("Aa  Страница чтения") { showReadingPage() },
+            LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
         seekBar = SeekBar(this).apply {
             max = 1000
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -96,7 +112,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(28)); setBackgroundColor(0xFF0B1016.toInt())
         }
-        val scroll = ScrollView(this).apply { isFillViewport = true; addView(page) }
+        libraryScroll = ScrollView(this).apply { isFillViewport = true; addView(page); visibility = android.view.View.GONE }
         val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         heading.addView(TextView(this).apply {
             text = "Моя библиотека"; textSize = 22f
@@ -105,6 +121,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         countView = TextView(this).apply { textSize = 12f; setTextColor(0xFF9BAAB7.toInt()) }
         heading.addView(countView)
         page.addView(heading)
+        page.addView(playerButton("←  Вернуться к плееру") {
+            libraryScroll.visibility = android.view.View.GONE
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(5) })
         page.addView(Button(this).apply {
             text = "＋   Добавить книги"; textSize = 15f; isAllCaps = false
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
@@ -123,9 +142,78 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "ОФЛАЙН-ЧТЕНИЕ  ·  БЕЗ РЕКЛАМЫ"; textSize = 9f; letterSpacing = 0.12f
             gravity = Gravity.CENTER; setTextColor(0xFF637484.toInt())
         }, margin(top = 22))
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(libraryScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
         progressHandler.removeCallbacks(progressTick); progressHandler.post(progressTick)
+    }
+
+    private fun showReadingPage() {
+        val text = runCatching { java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8) }.getOrNull()
+        if (text.isNullOrBlank()) {
+            toast("Сначала выбери книгу")
+            return
+        }
+        val chunks = text.chunked(700)
+        val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+        val bookId = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
+        val saved = if (bookId.isNotBlank()) prefs.getInt("position_" + bookId, prefs.getInt(PlaybackService.KEY_POSITION, 0))
+            else prefs.getInt(PlaybackService.KEY_POSITION, 0)
+        var selected = saved.coerceIn(0, chunks.lastIndex)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(8))
+        }
+        val pageLabel = TextView(this).apply {
+            textSize = 13f
+            setTextColor(0xFFE2C18A.toInt())
+        }
+        val pageText = TextView(this).apply {
+            textSize = 18f
+            setTextColor(0xFFF4F0E8.toInt())
+            setLineSpacing(dp(5).toFloat(), 1.0f)
+            textIsSelectable = true
+        }
+        val scroller = ScrollView(this)
+        scroller.addView(pageText)
+        val positionBar = SeekBar(this).apply {
+            max = chunks.lastIndex
+            progress = selected
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) {
+                        selected = progress
+                        pageLabel.text = "Фрагмент " + (selected + 1) + " из " + chunks.size
+                        pageText.text = chunks[selected]
+                        scroller.scrollTo(0, 0)
+                    }
+                }
+                override fun onStopTrackingTouch(bar: SeekBar?) {}
+            })
+        }
+        fun refreshPage() {
+            pageLabel.text = "Фрагмент " + (selected + 1) + " из " + chunks.size
+            pageText.text = chunks[selected]
+        }
+        refreshPage()
+        panel.addView(pageLabel)
+        panel.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(8) })
+        panel.addView(positionBar)
+        AlertDialog.Builder(this)
+            .setTitle("Текст книги")
+            .setView(panel)
+            .setNegativeButton("Закрыть", null)
+            .setPositiveButton("Перейти сюда") { _, _ ->
+                val intent = Intent(this, PlaybackService::class.java)
+                    .setAction(PlaybackService.ACTION_SEEK)
+                    .putExtra(PlaybackService.EXTRA_SEEK_INDEX, selected)
+                try {
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+                    prefs.edit().putInt(PlaybackService.KEY_POSITION, selected)
+                        .apply { if (bookId.isNotBlank()) putInt("position_" + bookId, selected) }.apply()
+                } catch (_: Exception) { toast("Не удалось переместить позицию чтения") }
+            }
+            .show()
     }
 
     private fun showVoiceSettings() {
