@@ -125,16 +125,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showVoiceSettings() {
-        val items = arrayOf("Выбрать движок озвучки", "Выбрать русский голос", "Проверить русский голос", "Настройки синтеза речи Android")
-        AlertDialog.Builder(this).setTitle("Голос и озвучка").setItems(items) { _, which ->
-            when (which) {
-                0 -> showEnginePicker()
-                1 -> showVoicePicker()
-                2 -> startVoiceTest()
-                3 -> try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
-                    catch (_: Exception) { toast("Открой настройки Android → Синтез речи") }
+        val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+        val voices = arrayOf("Мужской · Ruslan (Piper)", "Женский · Irina (Piper)")
+        val saved = prefs.getString(PlaybackService.KEY_PIPER_VOICE, PiperSpeechEngine.RUSLAN)
+        val selected = if (saved == PiperSpeechEngine.IRINA) 1 else 0
+        AlertDialog.Builder(this)
+            .setTitle("Русский нейроголос")
+            .setSingleChoiceItems(voices, selected) { dialog, which ->
+                val voiceId = if (which == 1) PiperSpeechEngine.IRINA else PiperSpeechEngine.RUSLAN
+                prefs.edit().putString(PlaybackService.KEY_PIPER_VOICE, voiceId).apply()
+                statusView.text = "Выбран голос: " + voices[which] + ". Скачивание начнётся при первом чтении."
+                dialog.dismiss()
             }
-        }.show()
+            .setNegativeButton("Закрыть", null)
+            .show()
     }
 
     private fun getCurrentTextLength(): Int = runCatching {
