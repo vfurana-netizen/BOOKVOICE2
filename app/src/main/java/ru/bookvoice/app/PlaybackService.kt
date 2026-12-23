@@ -9,6 +9,10 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.Bundle
+import android.content.pm.PackageManager
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
@@ -41,6 +45,7 @@ class PlaybackService : Service() {
         private const val MODEL_ASSET_DIR = "tts-model"
         private const val MODEL_DIR_NAME = "tts-model"
         private const val CHUNK_LIMIT = 700
+        private const val RUVOICE_PACKAGE = "ru.kost.ruvoice"
     }
 
     private val worker = Executors.newSingleThreadExecutor()
@@ -48,7 +53,10 @@ class PlaybackService : Service() {
     @Volatile private var playbackToken = 0
     @Volatile private var audioTrack: AudioTrack? = null
     @Volatile private var cloudPlayer: android.media.MediaPlayer? = null
-    @Volatile private var forceOfflineForSession = false
+    private var ruVoiceTts: TextToSpeech? = null
+    @Volatile private var ruVoiceReady = false
+    @Volatile private var ruVoiceInitializing = false
+    @Volatile private var ruVoiceUnavailable = false
     private var engine: OfflineTts? = null
     private var initializing = false
     @Volatile private var serviceDestroyed = false
@@ -118,10 +126,9 @@ class PlaybackService : Service() {
             mark("BOOK_CHUNKED", "chars=${text.length} chunks=${chunks.size} offset=$baseCharOffset")
         }
 
-        val cloudKey = SpeechKitKeyStore.readApiKey(this)
-        if (cloudKey.isNotBlank() && !forceOfflineForSession) {
-            pendingPlay = false
-            speakCloudCurrent()
+        if (isRuVoiceInstalled() && !ruVoiceUnavailable) {
+            pendingPlay = true
+            if (ruVoiceReady) speakRuVoiceCurrent() else initializeRuVoice()
             return
         }
 
@@ -190,6 +197,110 @@ class PlaybackService : Service() {
                     showSpeechError("Не удалось загрузить встроенный русский голос: ${e.localizedMessage ?: e.javaClass.simpleName}")
                 }
             }
+        }
+    }
+
+    private fun isRuVoiceInstalled(): Boolean = runCatching {
+        packageManager.queryIntentServices(
+            Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),
+            PackageManager.MATCH_DEFAULT_ONLY
+        ).any { it.serviceInfo?.packageName == RUVOICE_PACKAGE }
+    }.getOrDefault(false)
+
+    private fun initializeRuVoice() {
+        if (ruVoiceInitializing || ruVoiceReady || ruVoiceUnavailable) return
+        ruVoiceInitializing = true
+        mark("RUVOICE_INIT", "engine=$RUVOICE_PACKAGE")
+        try {
+            ruVoiceTts = TextToSpeech(this, { status ->
+                ruVoiceInitializing = false
+                val tts = ruVoiceTts
+                if (status == TextToSpeech.SUCCESS && tts != null) {
+                    val languageStatus = runCatching { tts.setLanguage(java.util.Locale("ru", "RU")) }
+                        .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+                    if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                        languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        fallbackFromRuVoice("Russian language unavailable: $languageStatus")
+                    } else {
+                        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) {
+                                if (utteranceId?.startsWith("$playbackToken:") == true) {
+                                    chunkStartedAtMs = System.currentTimeMillis()
+                                }
+                            }
+                            override fun onDone(utteranceId: String?) {
+                                val completedToken = utteranceId?.substringBefore(":")?.toIntOrNull() ?: return
+                                mainHandler.post {
+                                    if (completedToken == playbackToken && !paused && !serviceDestroyed) {
+                                        index++
+                                        savePlaybackPosition()
+                                        updateWidget()
+                                        if (index < chunks.size) speakRuVoiceCurrent() else stopPlayback()
+                                    }
+                                }
+                            }
+                            override fun onError(utteranceId: String?) {
+                                handleRuVoiceError(utteranceId, "TTS engine returned an error")
+                            }
+                            override fun onError(utteranceId: String?, errorCode: Int) {
+                                handleRuVoiceError(utteranceId, "TTS error code=$errorCode")
+                            }
+                        })
+                        ruVoiceReady = true
+                        mark("RUVOICE_READY", "languageStatus=$languageStatus")
+                        if (pendingPlay && !paused) speakRuVoiceCurrent()
+                    }
+                } else fallbackFromRuVoice("TTS initialization failed: $status")
+            }, RUVOICE_PACKAGE)
+        } catch (e: Throwable) {
+            ruVoiceInitializing = false
+            fallbackFromRuVoice(e.localizedMessage ?: e.javaClass.simpleName)
+        }
+    }
+
+    private fun speakRuVoiceCurrent() {
+        if (index !in chunks.indices) {
+            stopPlayback()
+            return
+        }
+        val tts = ruVoiceTts
+        if (!ruVoiceReady || tts == null) {
+            pendingPlay = true
+            initializeRuVoice()
+            return
+        }
+        val text = chunks[index]
+        val token = ++playbackToken
+        paused = false
+        pendingPlay = false
+        chunkStartedAtMs = 0L
+        val rate = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getFloat(KEY_SPEED, 0.92f).coerceIn(0.65f, 1.35f)
+        chunkDurationMs = (text.length / (15.0 * rate) * 1000.0).toLong().coerceAtLeast(1000)
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, true).apply()
+        startForeground(NOTIFICATION_ID, notification("Читает RuVoice · Silero"))
+        mark("RUVOICE_SPEAK", "chunk=$index chars=0 rate=$rate")
+        tts.setSpeechRate(rate)
+        val result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), "$token:$index")
+        if (result == TextToSpeech.ERROR) handleRuVoiceError("$token:$index", "TTS speak() failed")
+    }
+
+    private fun handleRuVoiceError(utteranceId: String?, reason: String) {
+        val failedToken = utteranceId?.substringBefore(":")?.toIntOrNull() ?: return
+        mainHandler.post {
+            if (failedToken == playbackToken && !serviceDestroyed) fallbackFromRuVoice(reason)
+        }
+    }
+
+    private fun fallbackFromRuVoice(reason: String) {
+        ruVoiceUnavailable = true
+        ruVoiceReady = false
+        runCatching { ruVoiceTts?.stop(); ruVoiceTts?.shutdown() }
+        ruVoiceTts = null
+        mark("RUVOICE_FALLBACK", reason)
+        if (pendingPlay || !paused) {
+            pendingPlay = true
+            startOrResume()
         }
     }
 
@@ -350,109 +461,6 @@ class PlaybackService : Service() {
     }
 
 
-    private fun speakCloudCurrent() {
-        if (index !in chunks.indices) {
-            stopPlayback()
-            return
-        }
-        val token = ++playbackToken
-        val text = chunks[index]
-        paused = false
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, true).apply()
-        updateNotification("Читает Yandex SpeechKit · LiveTTS")
-        mark("YANDEX_TTS_REQUEST", "chunk=$index chars=${text.length}")
-
-        worker.execute {
-            try {
-                val audioBytes = YandexSpeechKitClient.synthesize(
-                    context = this,
-                    text = text,
-                    apiKey = SpeechKitKeyStore.readApiKey(this),
-                    voice = getSharedPreferences(PREFS, MODE_PRIVATE).getString("yandex_voice", "irina") ?: "irina",
-                    role = getSharedPreferences(PREFS, MODE_PRIVATE).getString("yandex_role", "narrator") ?: "narrator",
-                    speed = getSharedPreferences(PREFS, MODE_PRIVATE).getFloat(KEY_SPEED, 0.92f).coerceIn(0.9f, 1.2f)
-                )
-                if (token != playbackToken) return@execute
-                val audioFile = File(cacheDir, "speechkit_${token}.wav")
-                audioFile.writeBytes(audioBytes)
-                mainHandler.post {
-                    if (token != playbackToken || paused || serviceDestroyed) {
-                        audioFile.delete()
-                        return@post
-                    }
-                    try {
-                        val player = android.media.MediaPlayer()
-                        cloudPlayer = player
-                        player.setAudioAttributes(
-                            AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_MEDIA)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                                .build()
-                        )
-                        player.setOnPreparedListener { prepared ->
-                            if (token == playbackToken && !paused) {
-                                chunkStartedAtMs = System.currentTimeMillis()
-                                chunkDurationMs = prepared.duration.toLong().coerceAtLeast(1000)
-                                prepared.start()
-                                mark("YANDEX_TTS_PLAYING", "chunk=$index")
-                            } else {
-                                runCatching { prepared.release() }
-                                audioFile.delete()
-                            }
-                        }
-                        player.setOnCompletionListener { finished ->
-                            runCatching { finished.release() }
-                            if (cloudPlayer === finished) cloudPlayer = null
-                            audioFile.delete()
-                            if (token == playbackToken && !paused) {
-                                index++
-                                savePlaybackPosition()
-                                updateWidget()
-                                if (index < chunks.size) speakCloudCurrent() else stopPlayback()
-                            }
-                        }
-                        player.setOnErrorListener { failed, what, extra ->
-                            runCatching { failed.release() }
-                            if (cloudPlayer === failed) cloudPlayer = null
-                            audioFile.delete()
-                            if (token == playbackToken) {
-                                mark("YANDEX_TTS_PLAYER_ERROR", "what=$what extra=$extra")
-                                showSpeechError("Не удалось воспроизвести аудио Яндекса. Код: $what/$extra")
-                            }
-                            true
-                        }
-                        player.setDataSource(audioFile.absolutePath)
-                        player.prepareAsync()
-                    } catch (e: Throwable) {
-                        audioFile.delete()
-                        mark("YANDEX_TTS_PLAYER_SETUP_ERROR", e.localizedMessage ?: e.javaClass.simpleName)
-                        showSpeechError("Не удалось открыть аудио Яндекса: ${e.localizedMessage ?: e.javaClass.simpleName}")
-                    }
-                }
-            } catch (e: Throwable) {
-                if (token == playbackToken) {
-                    val networkFailure = generateSequence(e as Throwable?) { it.cause }.any {
-                        it is java.net.UnknownHostException ||
-                            it is java.net.SocketTimeoutException ||
-                            it is java.net.ConnectException
-                    } || (e.localizedMessage ?: "").contains("HTTP 5")
-                    mainHandler.post {
-                        mark("YANDEX_TTS_ERROR", "${e.javaClass.simpleName}: ${e.localizedMessage}")
-                        if (networkFailure) {
-                            // Keep the cloud key, but fall back to the bundled Piper voice
-                            // for this service session when the network/service is unavailable.
-                            forceOfflineForSession = true
-                            updateNotification("Нет связи с Яндексом · переключаемся на офлайн")
-                            startOrResume()
-                        } else {
-                            showSpeechError("Ошибка Yandex SpeechKit: ${e.localizedMessage ?: e.javaClass.simpleName}. Проверь API-ключ и права доступа.")
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     private fun absoluteCharPosition(): Int =
         (baseCharOffset + chunks.take(index.coerceIn(0, chunks.size)).sumOf { it.length + 1 }).coerceAtLeast(0)
 
@@ -533,6 +541,7 @@ class PlaybackService : Service() {
         }
         audioTrack = null
         releaseCloudPlayer()
+        runCatching { ruVoiceTts?.stop() }
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, false).apply()
         updateWidget()
         stopForeground(STOP_FOREGROUND_DETACH)
@@ -551,6 +560,7 @@ class PlaybackService : Service() {
         audioTrack?.let { runCatching { it.pause(); it.flush(); it.release() } }
         audioTrack = null
         releaseCloudPlayer()
+        runCatching { ruVoiceTts?.stop() }
         index = target.coerceIn(0, chunks.lastIndex)
         savePlaybackPosition()
         if (shouldResume) startOrResume() else paused = true
@@ -565,6 +575,7 @@ class PlaybackService : Service() {
         audioTrack?.let { runCatching { it.pause(); it.flush(); it.release() } }
         audioTrack = null
         releaseCloudPlayer()
+        runCatching { ruVoiceTts?.stop() }
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, false).apply()
         stopForeground(STOP_FOREGROUND_REMOVE)
         updateWidget()
@@ -625,7 +636,9 @@ class PlaybackService : Service() {
         AppWidgetManagerCompat(this).refresh()
     }
 
-    private fun isSpeaking() = audioTrack?.playState == AudioTrack.PLAYSTATE_PLAYING || runCatching { cloudPlayer?.isPlaying == true }.getOrDefault(false)
+    private fun isSpeaking() = audioTrack?.playState == AudioTrack.PLAYSTATE_PLAYING ||
+        runCatching { cloudPlayer?.isPlaying == true }.getOrDefault(false) ||
+        runCatching { ruVoiceTts?.isSpeaking == true }.getOrDefault(false)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -637,6 +650,8 @@ class PlaybackService : Service() {
         audioTrack?.let { runCatching { it.stop(); it.release() } }
         audioTrack = null
         releaseCloudPlayer()
+        runCatching { ruVoiceTts?.stop(); ruVoiceTts?.shutdown() }
+        ruVoiceTts = null
         worker.execute { runCatching { engine?.release() }; engine = null }
         worker.shutdown()
         super.onDestroy()
