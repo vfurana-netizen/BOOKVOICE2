@@ -28,7 +28,7 @@ class RussianStressDictionary private constructor(
             // Preserve user-supplied stress and the explicit ё spelling.
             if ('\u0301' in word || word.any { it == 'ё' || it == 'Ё' }) return@replace word
             val stressed = lookup(word.lowercase(Locale.ROOT)) ?: return@replace word
-            if (stressed.length == word.length) {
+            if (stressed.replace("\\u0301", "").length == word.length) {
                 restoreCase(word, stressed)
             } else word
         }
