@@ -254,6 +254,14 @@ class PlaybackService : Service() {
                     if (written == 0) break
                     offset += written
                 }
+                check(offset == pcm.size || token != playbackToken) {
+                    "Аудиовыход не принял весь фрагмент."
+                }
+                while (token == playbackToken &&
+                    track.playbackHeadPosition.toLong() < pcm.size.toLong()
+                ) {
+                    Thread.sleep(20)
+                }
                 if (token == playbackToken) {
                     track.stop()
                     mainHandler.post {
