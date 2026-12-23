@@ -147,7 +147,7 @@ class PlaybackService : Service() {
                         speakCurrent()
                     }
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 mainHandler.post {
                     initializing = false
                     mark("MODEL_LOAD_ERROR", "${e.javaClass.simpleName}: ${e.localizedMessage}")
@@ -279,7 +279,7 @@ class PlaybackService : Service() {
                 }
                 runCatching { track.release() }
                 if (audioTrack === track) audioTrack = null
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 if (token == playbackToken) {
                     mainHandler.post {
                         mark("PLAYBACK_ERROR", "${e.javaClass.simpleName}: ${e.localizedMessage}")
