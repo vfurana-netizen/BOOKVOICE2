@@ -449,13 +449,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 runOnUiThread { statusView.text = "Русский голос работает. $details" }
             }
             override fun onDone(id: String?) {
-                runOnUiThread { statusView.text = "Проверка завершена успешно. $details" }
+                runOnUiThread {
+                    statusView.text = "Проверка завершена успешно. $details"
+                    releaseVoiceTestEngine()
+                }
             }
             override fun onError(id: String?) {
-                runOnUiThread { statusView.text = "Движок не смог озвучить русский текст. Проверь голос и его языковые данные. $details" }
+                runOnUiThread {
+                    statusView.text = "Движок не смог озвучить русский текст. Проверь голос и его языковые данные. $details"
+                    releaseVoiceTestEngine()
+                }
             }
             override fun onError(id: String?, errorCode: Int) {
-                runOnUiThread { statusView.text = "Ошибка русского голоса: $errorCode. Проверь языковые данные TTS. $details" }
+                runOnUiThread {
+                    statusView.text = "Ошибка русского голоса: $errorCode. Проверь языковые данные TTS. $details"
+                    releaseVoiceTestEngine()
+                }
             }
         })
         statusView.text = "Отправили русскую фразу на озвучивание… $details"
@@ -465,11 +474,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun releaseVoiceTestEngine() {
+        voiceTestTts?.let { engine ->
+            runCatching { engine.stop() }
+            runCatching { engine.shutdown() }
+        }
+        voiceTestTts = null
+    }
+
     override fun onDestroy() {
         progressHandler.removeCallbacks(progressTick)
-        voiceTestTts?.stop()
-        voiceTestTts?.shutdown()
-        voiceTestTts = null
+        releaseVoiceTestEngine()
         engineDiscoveryTts?.shutdown()
         engineDiscoveryTts = null
         super.onDestroy()
@@ -487,9 +502,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun control(action: String) {
+        // Release the settings/test TTS client before the playback service creates
+        // its own TTS instance. Keeping two clients alive can stall OEM engines.
+        releaseVoiceTestEngine()
+        engineDiscoveryTts?.let { runCatching { it.shutdown() } }
+        engineDiscoveryTts = null
+        statusView.text = when (action) {
+            PlaybackService.ACTION_PLAY -> "Запускаем чтение…"
+            PlaybackService.ACTION_PAUSE -> "Останавливаем чтение…"
+            else -> "Останавливаем воспроизведение…"
+        }
         val intent = Intent(this, PlaybackService::class.java).setAction(action)
-        try { if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent) }
-        catch (_: Exception) { toast("Не удалось запустить воспроизведение") }
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+        } catch (e: Exception) {
+            statusView.text = "Не удалось запустить сервис чтения: ${e.localizedMessage ?: "ошибка Android"}"
+            toast("Не удалось запустить воспроизведение")
+        }
     }
 
     private fun monogram(title: String): String = title.trim().split(Regex("\\s+"))
