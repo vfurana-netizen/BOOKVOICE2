@@ -1,298 +1,267 @@
 package ru.bookvoice.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
-import android.speech.tts.TextToSpeech
 import android.view.Gravity
-import android.view.ViewGroup
 import android.widget.Button
+import android.widget.GridLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
-    private var bookText = ""
-    private lateinit var titleView: TextView
+    private lateinit var page: LinearLayout
+    private lateinit var countView: TextView
+    private lateinit var currentView: TextView
+    private lateinit var libraryGrid: GridLayout
     private lateinit var statusView: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        buildScreen()
+        renderLibrary()
+    }
 
-        val page = LinearLayout(this).apply {
+    private fun buildScreen() {
+        page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(24), dp(22), dp(28))
-            setBackgroundColor(0xFF0B0F14.toInt())
+            setPadding(dp(20), dp(24), dp(20), dp(28))
+            setBackgroundColor(0xFF0B1016.toInt())
         }
-        val scroll = android.widget.ScrollView(this).apply {
-            isFillViewport = true
-            addView(page)
-        }
-
-        val brandRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val brand = TextView(this).apply {
-            text = "BOOKVOICE"
-            textSize = 23f
-            letterSpacing = 0.13f
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(page) }
+        val brandRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        brandRow.addView(TextView(this).apply {
+            text = "BOOKVOICE"; textSize = 24f; letterSpacing = 0.12f
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
             setTextColor(0xFFF4F0E8.toInt())
-        }
-        brandRow.addView(brand, LinearLayout.LayoutParams(0, dp(42), 1f))
-        val version = TextView(this).apply {
-            text = "BETA  ·  0.2"
-            textSize = 10f
-            letterSpacing = 0.08f
-            setTextColor(0xFF9AABBA.toInt())
-            background = rounded(0xFF1A2530.toInt(), dp(12))
-            setPadding(dp(11), dp(7), dp(11), dp(7))
-        }
-        brandRow.addView(version)
+        }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        brandRow.addView(TextView(this).apply {
+            text = "YOUR LIBRARY"; textSize = 9f; letterSpacing = 0.1f
+            setTextColor(0xFFE4C48F.toInt()); background = rounded(0xFF202B36.toInt(), dp(12))
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+        })
         page.addView(brandRow)
-
-        val tagline = TextView(this).apply {
+        page.addView(TextView(this).apply {
             text = "ТВОЯ БИБЛИОТЕКА. ТВОЙ ГОЛОС."
-            textSize = 10f
-            letterSpacing = 0.16f
-            setTextColor(0xFF8C9AA8.toInt())
-        }
-        val taglineParams = LinearLayout.LayoutParams(-1, -2)
-        taglineParams.topMargin = dp(5)
-        page.addView(tagline, taglineParams)
+            textSize = 10f; letterSpacing = 0.16f; setTextColor(0xFF8293A3.toInt())
+        }, margin(top = 4))
 
-        val section = TextView(this).apply {
-            text = "СЕЙЧАС ЧИТАЕМ"
-            textSize = 10f
-            letterSpacing = 0.15f
-            setTextColor(0xFFB7A078.toInt())
+        val nowCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(17), dp(15), dp(17), dp(15))
+            background = rounded(0xFF17212B.toInt(), dp(18), 0xFF2B3946.toInt())
         }
-        val sectionParams = LinearLayout.LayoutParams(-1, -2)
-        sectionParams.topMargin = dp(34)
-        page.addView(section, sectionParams)
-
-        val bookCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(20))
-            background = rounded(0xFF151D26.toInt(), dp(22), 0xFF26313D.toInt())
-        }
-        val bookTop = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val cover = TextView(this).apply {
-            text = "Aa"
-            textSize = 30f
-            gravity = Gravity.CENTER
-            typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
-            setTextColor(0xFFE6C78D.toInt())
-            background = rounded(0xFF293746.toInt(), dp(14))
-        }
-        bookTop.addView(cover, LinearLayout.LayoutParams(dp(66), dp(88)))
-        val bookInfo = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(15), 0, 0, 0)
-        }
-        val eyebrow = TextView(this).apply {
-            text = "ВАША КНИГА"
-            textSize = 9f
-            letterSpacing = 0.13f
-            setTextColor(0xFF8797A7.toInt())
-        }
-        bookInfo.addView(eyebrow)
-        titleView = TextView(this).apply {
-            text = "Книга пока не выбрана"
-            textSize = 18f
-            maxLines = 3
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        nowCard.addView(TextView(this).apply {
+            text = "СЕЙЧАС В ПЛЕЕРЕ"; textSize = 9f; letterSpacing = 0.14f
+            setTextColor(0xFFE2C18A.toInt())
+        })
+        currentView = TextView(this).apply {
+            text = "Выберите книгу из библиотеки"; textSize = 16f; maxLines = 2
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
             setTextColor(0xFFF4F0E8.toInt())
         }
-        val titleParams = LinearLayout.LayoutParams(-1, -2)
-        titleParams.topMargin = dp(8)
-        bookInfo.addView(titleView, titleParams)
-        bookTop.addView(bookInfo, LinearLayout.LayoutParams(0, -2, 1f))
-        bookCard.addView(bookTop)
+        nowCard.addView(currentView, margin(top = 7))
+        page.addView(nowCard, margin(top = 22))
+
+        val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        heading.addView(TextView(this).apply {
+            text = "Моя библиотека"; textSize = 22f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            setTextColor(0xFFF4F0E8.toInt())
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        countView = TextView(this).apply { textSize = 12f; setTextColor(0xFF9BAAB7.toInt()) }
+        heading.addView(countView)
+        page.addView(heading, margin(top = 28, bottom = 12))
+
+        page.addView(Button(this).apply {
+            text = "＋   Добавить книги"; textSize = 15f; isAllCaps = false
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            setTextColor(0xFF111820.toInt()); background = rounded(0xFFE2C18A.toInt(), dp(15))
+            setOnClickListener { chooseBooks() }
+        }, LinearLayout.LayoutParams(-1, dp(54)))
 
         statusView = TextView(this).apply {
-            text = "Поддерживаются FB2, EPUB, TXT, PDF, DOCX, HTML и RTF"
-            textSize = 12f
-            setTextColor(0xFF9AA8B5.toInt())
+            text = "Можно выбрать сразу несколько файлов: FB2, EPUB, TXT, PDF, DOCX, HTML, RTF"
+            textSize = 11f; setTextColor(0xFF8999A8.toInt())
         }
-        val statusParams = LinearLayout.LayoutParams(-1, -2)
-        statusParams.topMargin = dp(18)
-        bookCard.addView(statusView, statusParams)
+        page.addView(statusView, margin(top = 9, bottom = 16))
+        libraryGrid = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
+        page.addView(libraryGrid, LinearLayout.LayoutParams(-1, -2))
 
-        val openButton = Button(this).apply {
-            text = "＋   Открыть книгу"
-            textSize = 14f
-            isAllCaps = false
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-            setTextColor(0xFF101820.toInt())
-            background = rounded(0xFFE2C18A.toInt(), dp(14))
-            setOnClickListener { chooseBook() }
-        }
-        val openParams = LinearLayout.LayoutParams(-1, dp(54))
-        openParams.topMargin = dp(18)
-        bookCard.addView(openButton, openParams)
-
-        val cardParams = LinearLayout.LayoutParams(-1, -2)
-        cardParams.topMargin = dp(14)
-        page.addView(bookCard, cardParams)
-
-        val controlsLabel = TextView(this).apply {
-            text = "УПРАВЛЕНИЕ"
-            textSize = 10f
-            letterSpacing = 0.15f
-            setTextColor(0xFFB7A078.toInt())
-        }
-        val controlsParams = LinearLayout.LayoutParams(-1, -2)
-        controlsParams.topMargin = dp(30)
-        page.addView(controlsLabel, controlsParams)
-
-        val playButton = Button(this).apply {
-            text = "▶     Начать чтение"
-            textSize = 16f
-            isAllCaps = false
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-            setTextColor(0xFF101820.toInt())
-            background = rounded(0xFFE2C18A.toInt(), dp(16))
-            setOnClickListener { control(PlaybackService.ACTION_PLAY) }
-        }
-        val playParams = LinearLayout.LayoutParams(-1, dp(62))
-        playParams.topMargin = dp(14)
-        page.addView(playButton, playParams)
-
-        val secondary = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
-        val pauseButton = Button(this).apply {
-            text = "Ⅱ  Пауза"
-            textSize = 13f
-            isAllCaps = false
-            setTextColor(0xFFE8EDF2.toInt())
-            background = rounded(0xFF202B36.toInt(), dp(14))
-            setOnClickListener { control(PlaybackService.ACTION_PAUSE) }
-        }
-        val stopButton = Button(this).apply {
-            text = "■  Стоп"
-            textSize = 13f
-            isAllCaps = false
-            setTextColor(0xFFE8EDF2.toInt())
-            background = rounded(0xFF202B36.toInt(), dp(14))
-            setOnClickListener { control(PlaybackService.ACTION_STOP) }
-        }
-        secondary.addView(pauseButton, LinearLayout.LayoutParams(0, dp(52), 1f))
-        val stopParams = LinearLayout.LayoutParams(0, dp(52), 1f)
-        stopParams.leftMargin = dp(10)
-        secondary.addView(stopButton, stopParams)
-        val secondaryParams = LinearLayout.LayoutParams(-1, -2)
-        secondaryParams.topMargin = dp(10)
-        page.addView(secondary, secondaryParams)
-
-        val footer = TextView(this).apply {
-            text = "ОФЛАЙН-ЧТЕНИЕ  ·  БЕЗ РЕКЛАМЫ"
-            textSize = 9f
-            letterSpacing = 0.12f
-            gravity = Gravity.CENTER
-            setTextColor(0xFF687887.toInt())
-        }
-        val footerParams = LinearLayout.LayoutParams(-1, -2)
-        footerParams.topMargin = dp(34)
-        page.addView(footer, footerParams)
-
+        page.addView(TextView(this).apply {
+            text = "УПРАВЛЕНИЕ ВОСПРОИЗВЕДЕНИЕМ"; textSize = 9f; letterSpacing = 0.14f
+            setTextColor(0xFFE2C18A.toInt())
+        }, margin(top = 26, bottom = 10))
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        controls.addView(playerButton("▶  Читать") { control(PlaybackService.ACTION_PLAY) },
+            LinearLayout.LayoutParams(0, dp(50), 1f))
+        controls.addView(playerButton("Ⅱ  Пауза") { control(PlaybackService.ACTION_PAUSE) },
+            LinearLayout.LayoutParams(0, dp(50), 1f).apply { leftMargin = dp(8) })
+        controls.addView(playerButton("■") { control(PlaybackService.ACTION_STOP) },
+            LinearLayout.LayoutParams(dp(54), dp(50)).apply { leftMargin = dp(8) })
+        page.addView(controls)
+        page.addView(TextView(this).apply {
+            text = "ОФЛАЙН-ЧТЕНИЕ  ·  БЕЗ РЕКЛАМЫ"; textSize = 9f; letterSpacing = 0.12f
+            gravity = Gravity.CENTER; setTextColor(0xFF637484.toInt())
+        }, margin(top = 26))
         setContentView(scroll)
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-
-    private fun rounded(color: Int, radius: Int, stroke: Int? = null): android.graphics.drawable.GradientDrawable {
-        return android.graphics.drawable.GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = radius.toFloat()
-            if (stroke != null) setStroke(dp(1), stroke)
+    private fun renderLibrary() {
+        libraryGrid.removeAllViews()
+        val books = BookLibrary.all(this)
+        countView.text = books.size.toString() + " книг"
+        if (books.isEmpty()) {
+            libraryGrid.addView(TextView(this).apply {
+                text = "Здесь пока пусто. Добавь сразу несколько книг, и они появятся на полках."
+                textSize = 14f; setTextColor(0xFF9BAAB7.toInt()); gravity = Gravity.CENTER
+                setPadding(dp(20), dp(30), dp(20), dp(30))
+                background = rounded(0xFF151E27.toInt(), dp(16))
+            }, GridLayout.LayoutParams().apply { width = resources.displayMetrics.widthPixels - dp(40); height = -2 })
+            return
+        }
+        val cardWidth = (resources.displayMetrics.widthPixels - dp(52)) / 2
+        books.forEachIndexed { index, book ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(11), dp(11), dp(11), dp(13))
+                background = rounded(0xFF17212B.toInt(), dp(16), 0xFF263441.toInt())
+                isClickable = true; isFocusable = true
+                setOnClickListener { selectBook(book) }
+                setOnLongClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Удалить книгу?")
+                        .setMessage("«" + book.title + "» будет удалена из библиотеки.")
+                        .setNegativeButton("Отмена", null)
+                        .setPositiveButton("Удалить") { _, _ -> BookLibrary.delete(this@MainActivity, book); renderLibrary() }
+                        .show()
+                    true
+                }
+            }
+            card.addView(TextView(this).apply {
+                text = monogram(book.title); textSize = 34f; gravity = Gravity.CENTER
+                typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
+                setTextColor(0xFFF0D7AA.toInt())
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(coverColor(index), 0xFF172B3A.toInt())
+                ).apply { cornerRadius = dp(11).toFloat() }
+            }, LinearLayout.LayoutParams(-1, dp(132)))
+            card.addView(TextView(this).apply {
+                text = book.title; textSize = 14f; maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                setTextColor(0xFFF4F0E8.toInt())
+            }, margin(top = 10))
+            card.addView(TextView(this).apply {
+                text = book.author; textSize = 11f; maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setTextColor(0xFF9BAAB7.toInt())
+            }, margin(top = 4))
+            card.addView(TextView(this).apply {
+                text = book.format; textSize = 9f; letterSpacing = 0.1f
+                setTextColor(0xFFE2C18A.toInt())
+            }, margin(top = 7))
+            libraryGrid.addView(card, GridLayout.LayoutParams().apply {
+                width = cardWidth; height = -2
+                setMargins(if (index % 2 == 0) 0 else dp(8), 0, 0, dp(10))
+            })
         }
     }
 
-    private fun chooseBook() {
+    private fun selectBook(book: LibraryBook) {
+        try {
+            val text = BookLibrary.loadText(this, book)
+            openFileOutput("current_book.txt", MODE_PRIVATE).use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE).edit()
+                .putInt(PlaybackService.KEY_POSITION, 0)
+                .putBoolean(PlaybackService.KEY_PLAYING, false).apply()
+            currentView.text = book.title
+            BookWidget.refresh(this)
+            statusView.text = "Выбрана книга «" + book.title + "» • " + text.length + " символов"
+            toast("Книга готова к чтению")
+        } catch (e: Exception) { toast("Не удалось открыть книгу: " + e.localizedMessage) }
+    }
+
+    private fun chooseBooks() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
+            addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
-        try {
-            startActivityForResult(intent, 41)
-        } catch (e: Exception) {
-            statusView.text = "Не удалось открыть выбор файлов"
-            toast("Ошибка открытия файлов: ${e.message}")
-        }
+        try { startActivityForResult(intent, 42) }
+        catch (e: Exception) { toast("Не удалось открыть выбор файлов: " + e.message) }
     }
 
     @Deprecated("Legacy result API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != 41) return
-        if (resultCode != RESULT_OK) {
-            statusView.text = "Файл не выбран"
-            return
-        }
-        val uri = data?.data
-        if (uri == null) {
-            statusView.text = "Android не передал выбранный файл"
-            toast("Не удалось получить файл")
-            return
-        }
-
-        val displayName = queryDisplayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Книга"
-        titleView.text = displayName
-        statusView.text = "Файл выбран. Загружаю книгу…"
-        try {
-            val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            if (flags != 0) {
-                try { contentResolver.takePersistableUriPermission(uri, flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                catch (_: Exception) { /* Некоторые файловые менеджеры не выдают постоянное разрешение. */ }
+        if (requestCode != 42 || resultCode != RESULT_OK || data == null) return
+        val uris = linkedSetOf<android.net.Uri>()
+        data.clipData?.let { clip -> for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let { uris.add(it) } }
+        data.data?.let { uris.add(it) }
+        if (uris.isEmpty()) { toast("Файлы не выбраны"); return }
+        var importedCount = 0
+        val errors = mutableListOf<String>()
+        uris.forEach { uri ->
+            try {
+                val name = queryDisplayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Книга"
+                val flags = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+                if (flags != 0) runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+                val stream = contentResolver.openInputStream(uri) ?: error("Не удалось открыть файл")
+                val imported = BookImporter.import(this, name, stream)
+                BookLibrary.add(this, imported.title, "Автор не указан", imported.format, imported.text)
+                importedCount++
+            } catch (e: Exception) {
+                errors.add((uri.lastPathSegment ?: "Файл") + ": " + (e.localizedMessage ?: "ошибка импорта"))
             }
-            val stream = contentResolver.openInputStream(uri)
-                ?: throw IllegalStateException("Не удалось открыть выбранный файл")
-            val imported = BookImporter.import(this, displayName, stream)
-            bookText = imported.text
-            titleView.text = imported.title
-            openFileOutput("current_book.txt", MODE_PRIVATE).use {
-                it.write(bookText.toByteArray(Charsets.UTF_8))
-            }
-            getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE).edit()
-                .putInt(PlaybackService.KEY_POSITION, 0)
-                .putBoolean(PlaybackService.KEY_PLAYING, false)
-                .apply()
-            statusView.text = "${imported.format} • ${bookText.length} символов • готово к чтению"
-            BookWidget.refresh(this)
-            toast("Книга загружена")
-        } catch (e: Exception) {
-            statusView.text = "Не удалось загрузить книгу: ${e.localizedMessage ?: e.javaClass.simpleName}"
-            toast("Ошибка импорта: ${e.localizedMessage ?: e.javaClass.simpleName}")
         }
+        renderLibrary()
+        statusView.text = "Добавлено: " + importedCount + " из " + uris.size +
+            if (errors.isEmpty()) " • библиотека обновлена" else " • ошибок: " + errors.size
+        if (importedCount > 0) toast("Добавлено книг: " + importedCount)
+        if (errors.isNotEmpty()) AlertDialog.Builder(this).setTitle("Некоторые файлы не импортированы")
+            .setMessage(errors.take(6).joinToString("\n")).setPositiveButton("Понятно", null).show()
     }
 
-    private fun queryDisplayName(uri: android.net.Uri): String? {
-        return try {
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getString(0) else null
-            }
-        } catch (_: Exception) { null }
-    }
+    private fun queryDisplayName(uri: android.net.Uri): String? = try {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+    } catch (_: Exception) { null }
 
+    private fun playerButton(label: String, action: () -> Unit) = Button(this).apply {
+        text = label; textSize = 12f; isAllCaps = false; setTextColor(0xFFE8EDF2.toInt())
+        background = rounded(0xFF202B36.toInt(), dp(13)); setOnClickListener { action() }
+    }
 
     private fun control(action: String) {
         val intent = Intent(this, PlaybackService::class.java).setAction(action)
-        try {
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-        } catch (_: Exception) {
-            toast("Не удалось запустить воспроизведение")
-        }
+        try { if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent) }
+        catch (_: Exception) { toast("Не удалось запустить воспроизведение") }
     }
 
+    private fun monogram(title: String): String = title.trim().split(Regex("\\s+"))
+        .take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("").ifBlank { "BV" }
+
+    private fun coverColor(index: Int): Int {
+        val colors = intArrayOf(0xFF455B72.toInt(), 0xFF655044.toInt(), 0xFF485E55.toInt(),
+            0xFF5B4C68.toInt(), 0xFF70584A.toInt(), 0xFF3E5D68.toInt())
+        return colors[index % colors.size]
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun margin(top: Int = 0, bottom: Int = 0) = LinearLayout.LayoutParams(-1, -2).apply {
+        topMargin = dp(top); bottomMargin = dp(bottom)
+    }
+    private fun rounded(color: Int, radius: Int, stroke: Int? = null) =
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(color); cornerRadius = radius.toFloat()
+            if (stroke != null) setStroke(dp(1), stroke)
+        }
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 }
