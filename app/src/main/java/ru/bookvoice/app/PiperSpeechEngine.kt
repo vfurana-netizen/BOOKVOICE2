@@ -34,12 +34,13 @@ class PiperSpeechEngine(private val context: Context) {
     private var tts: OfflineTts? = null
     private var loadedVoice: String? = null
 
-    fun speak(text: String, voiceId: String) {
-        if (text.isBlank()) return
+    fun speak(text: String, voiceId: String, shouldContinue: () -> Boolean = { true }) {
+        if (text.isBlank() || !shouldContinue()) return
         ensureModel(voiceId)
+        if (!shouldContinue()) return
         val audio = tts?.generate(text = text, sid = 0, speed = 1.0f)
             ?: error("Не удалось создать русскую речь")
-        play(audio.samples, audio.sampleRate)
+        if (shouldContinue()) play(audio.samples, audio.sampleRate)
     }
 
     @Synchronized private fun ensureModel(voiceId: String) {
