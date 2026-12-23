@@ -1,0 +1,170 @@
+package ru.bookvoice.app
+
+import android.content.Context
+import android.os.Build
+import android.text.Html
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.util.Locale
+import java.util.zip.ZipFile
+
+data class ImportedBook(val title: String, val text: String, val format: String)
+
+object BookImporter {
+    fun import(context: Context, displayName: String, input: InputStream): ImportedBook {
+        val ext = displayName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        val bytes = input.use { it.readBytes() }
+        val raw = when (ext) {
+            "fb2" -> parseFb2(bytes)
+            "epub" -> parseEpub(context, bytes)
+            "txt", "text", "log" -> decodeText(bytes)
+            "html", "htm", "xhtml" -> htmlToText(decodeText(bytes))
+            "rtf" -> parseRtf(decodeText(bytes))
+            "docx" -> parseDocx(bytes)
+            "pdf" -> parsePdf(context, bytes)
+            else -> throw IllegalArgumentException("Формат .$ext пока не поддерживается")
+        }
+        val text = raw.replace("\u0000", "").replace(Regex("[\\t ]+"), " ")
+            .replace(Regex(" *\\n *"), "\n").replace(Regex("\\n{3,}"), "\n\n").trim()
+        if (text.isBlank()) {
+            val hint = if (ext == "pdf") " Возможно, PDF состоит из сканов без текстового слоя." else ""
+            throw IllegalArgumentException("В документе не найден текст." + hint)
+        }
+        return ImportedBook(displayName.substringBeforeLast('.', displayName), text, ext.uppercase(Locale.ROOT))
+    }
+
+    private fun parser(bytes: ByteArray): XmlPullParser =
+        XmlPullParserFactory.newInstance().newPullParser().apply { setInput(ByteArrayInputStream(bytes), null) }
+
+    private fun parseFb2(bytes: ByteArray): String {
+        val p = parser(bytes)
+        val out = StringBuilder()
+        var e = p.eventType
+        while (e != XmlPullParser.END_DOCUMENT) {
+            when (e) {
+                XmlPullParser.TEXT, XmlPullParser.CDSECT -> out.append(p.text.orEmpty())
+                XmlPullParser.END_TAG -> if (p.name.lowercase() in setOf("p", "v", "subtitle", "title", "empty-line", "section")) out.append('\n')
+            }
+            e = p.next()
+        }
+        return out.toString()
+    }
+
+    private fun parseEpub(context: Context, bytes: ByteArray): String {
+        val file = File.createTempFile("bookvoice-", ".epub", context.cacheDir)
+        try {
+            file.writeBytes(bytes)
+            ZipFile(file).use { zip ->
+                val c = zip.getEntry("META-INF/container.xml") ?: error("В EPUB отсутствует container.xml")
+                val cp = parser(zip.getInputStream(c).use { it.readBytes() })
+                var opf: String? = null
+                var e = cp.eventType
+                while (e != XmlPullParser.END_DOCUMENT) {
+                    if (e == XmlPullParser.START_TAG && cp.name.substringAfter(':') == "rootfile") {
+                        opf = cp.getAttributeValue(null, "full-path")
+                        if (!opf.isNullOrBlank()) break
+                    }
+                    e = cp.next()
+                }
+                val opfPath = opf ?: error("Не найден OPF-файл EPUB")
+                val base = opfPath.substringBeforeLast('/', "")
+                val opfEntry = zip.getEntry(opfPath) ?: error("Файл OPF не найден")
+                val p = parser(zip.getInputStream(opfEntry).use { it.readBytes() })
+                val manifest = mutableMapOf<String, String>()
+                val spine = mutableListOf<String>()
+                e = p.eventType
+                while (e != XmlPullParser.END_DOCUMENT) {
+                    if (e == XmlPullParser.START_TAG) when (p.name.substringAfter(':')) {
+                        "item" -> {
+                            val id = p.getAttributeValue(null, "id")
+                            val href = p.getAttributeValue(null, "href")
+                            val media = p.getAttributeValue(null, "media-type").orEmpty()
+                            if (!id.isNullOrBlank() && !href.isNullOrBlank() &&
+                                (media.contains("html") || href.endsWith(".xhtml", true) || href.endsWith(".html", true))) {
+                                manifest[id] = normalizePath(if (base.isBlank()) href else "$base/$href")
+                            }
+                        }
+                        "itemref" -> p.getAttributeValue(null, "idref")?.let { spine.add(it) }
+                    }
+                    e = p.next()
+                }
+                val chapters = spine.mapNotNull { id ->
+                    manifest[id]?.let { path -> zip.getEntry(path)?.let { entry ->
+                        htmlToText(decodeText(zip.getInputStream(entry).use { it.readBytes() }))
+                    } }
+                }
+                if (chapters.isEmpty()) error("В EPUB не найдены главы")
+                return chapters.joinToString("\n\n")
+            }
+        } finally { file.delete() }
+    }
+
+    private fun parseDocx(bytes: ByteArray): String {
+        val file = File.createTempFile("bookvoice-", ".docx")
+        try {
+            file.writeBytes(bytes)
+            ZipFile(file).use { zip ->
+                val entry = zip.getEntry("word/document.xml") ?: error("В DOCX не найден основной документ")
+                val p = parser(zip.getInputStream(entry).use { it.readBytes() })
+                val out = StringBuilder()
+                var e = p.eventType
+                while (e != XmlPullParser.END_DOCUMENT) {
+                    when (e) {
+                        XmlPullParser.START_TAG -> when (p.name.substringAfter(':')) {
+                            "t" -> out.append(p.nextText())
+                            "tab" -> out.append('\t')
+                            "br", "cr" -> out.append('\n')
+                        }
+                        XmlPullParser.END_TAG -> if (p.name.substringAfter(':') == "p") out.append('\n')
+                    }
+                    e = p.next()
+                }
+                return out.toString()
+            }
+        } finally { file.delete() }
+    }
+
+    private fun parsePdf(context: Context, bytes: ByteArray): String {
+        PDFBoxResourceLoader.init(context.applicationContext)
+        val file = File.createTempFile("bookvoice-", ".pdf", context.cacheDir)
+        try {
+            file.writeBytes(bytes)
+            PDDocument.load(file).use { return PDFTextStripper().getText(it) }
+        } finally { file.delete() }
+    }
+
+    private fun parseRtf(source: String): String {
+        val s = source.replace(Regex("\\\\'[0-9a-fA-F]{2}"), " ")
+        val noControls = s.replace(Regex("\\\\[a-zA-Z]+-?\\d* ?"), " ")
+        return noControls.replace("{", "").replace("}", "").replace("\\\\", "")
+    }
+
+    private fun htmlToText(source: String): String {
+        val clean = source.replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ")
+        return if (Build.VERSION.SDK_INT >= 24) Html.fromHtml(clean, Html.FROM_HTML_MODE_COMPACT).toString()
+        else @Suppress("DEPRECATION") Html.fromHtml(clean).toString()
+    }
+
+    private fun decodeText(bytes: ByteArray): String {
+        if (bytes.isEmpty()) return ""
+        val utf8 = runCatching { Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString() }.getOrNull()
+        if (utf8 != null && !utf8.contains('\uFFFD')) return utf8.removePrefix("\uFEFF")
+        return runCatching { java.nio.charset.Charset.forName("windows-1251").decode(ByteBuffer.wrap(bytes)).toString() }
+            .getOrElse { String(bytes, Charsets.ISO_8859_1) }
+    }
+
+    private fun normalizePath(path: String): String {
+        val parts = mutableListOf<String>()
+        path.replace('\\', '/').split('/').forEach {
+            when (it) { "", "." -> Unit; ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex); else -> parts.add(it) }
+        }
+        return parts.joinToString("/")
+    }
+}
