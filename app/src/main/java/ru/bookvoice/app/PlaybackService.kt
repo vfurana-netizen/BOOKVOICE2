@@ -128,6 +128,7 @@ class PlaybackService : Service() {
 
         if (isRuVoiceInstalled() && !ruVoiceUnavailable) {
             pendingPlay = true
+            paused = false
             if (ruVoiceReady) speakRuVoiceCurrent() else initializeRuVoice()
             return
         }
