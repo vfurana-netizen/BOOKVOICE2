@@ -432,7 +432,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val speakResult = engine.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "bookvoice_russian_test")
         val activeVoice = runCatching { engine.voice?.name ?: "системный голос" }.getOrDefault("неизвестен")
         val activeLocale = runCatching { engine.voice?.locale?.toLanguageTag() ?: "не определён" }.getOrDefault("неизвестен")
-        val engineName = runCatching { TextToSpeech.getDefaultEngine() ?: "системный движок" }.getOrDefault("неизвестен")
+        val engineName = runCatching { engine.defaultEngine ?: "системный движок" }.getOrDefault("неизвестен")
         statusView.text = if (speakResult == TextToSpeech.SUCCESS)
             "Движок: $engineName · Голос: $activeVoice · Язык: $activeLocale"
         else "Русский голос найден, но Android не начал воспроизведение."
