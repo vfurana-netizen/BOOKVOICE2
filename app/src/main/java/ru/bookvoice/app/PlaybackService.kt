@@ -88,7 +88,7 @@ class PlaybackService : Service() {
             "Читаем · голос $voice" else "Первая загрузка русского голоса…")
         playbackTask = worker.submit {
             try {
-                speech?.speak(text, voice)
+                speech?.speak(text, voice) { !paused && requestToken.get() == token }
                 if (!paused && requestToken.get() == token) {
                     main.post {
                         if (paused || requestToken.get() != token) return@post
