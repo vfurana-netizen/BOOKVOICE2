@@ -393,7 +393,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             stopService(Intent(this, PlaybackService::class.java))
             openFileOutput("current_book.txt", MODE_PRIVATE).use { it.write(text.toByteArray(Charsets.UTF_8)) }
-            val savedPosition = prefs.getInt("position_" + book.id, 0)
+            val savedPositionRaw = prefs.getInt("position_" + book.id, 0)
+            val savedPosition = if (savedPositionRaw >= splitTextForDisplay(text, 700).size) 0 else savedPositionRaw
             prefs.edit()
                 .putString(PlaybackService.KEY_BOOK_ID, book.id)
                 .putString("current_book_title", book.title)
