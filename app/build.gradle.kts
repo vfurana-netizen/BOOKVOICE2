@@ -13,6 +13,12 @@ android {
         targetSdk = 35
         versionCode = 7
         versionName = "0.7.0"
+
+        // BOOKVOICE is being validated on the user's arm64 Android phone.
+        // Exclude unused x86/32-bit native runtimes from this debug APK.
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     compileOptions {
@@ -27,6 +33,11 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+        }
+        // The AAR also bundles desktop JVM native binaries as resources.
+        // Android loads the ABI-specific .so files from lib/ instead.
+        resources {
+            excludes += "sherpa-onnx/native/**"
         }
     }
 }
