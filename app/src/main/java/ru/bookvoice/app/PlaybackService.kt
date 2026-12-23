@@ -45,6 +45,7 @@ class PlaybackService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var playbackToken = 0
     @Volatile private var audioTrack: AudioTrack? = null
+    @Volatile private var cloudPlayer: android.media.MediaPlayer? = null
     private var engine: OfflineTts? = null
     private var initializing = false
     @Volatile private var serviceDestroyed = false
@@ -104,6 +105,13 @@ class PlaybackService : Service() {
             } else positionPrefs.getInt(KEY_POSITION, 0)
             index = if (savedPosition >= chunks.size) 0 else savedPosition.coerceIn(0, chunks.lastIndex)
             mark("BOOK_CHUNKED", "chars=${text.length} chunks=${chunks.size}")
+        }
+
+        val cloudKey = SpeechKitKeyStore.readApiKey(this)
+        if (cloudKey.isNotBlank()) {
+            pendingPlay = false
+            speakCloudCurrent()
+            return
         }
 
         if (engine != null) {
@@ -332,6 +340,115 @@ class PlaybackService : Service() {
         }
     }
 
+
+    private fun speakCloudCurrent() {
+        if (index !in chunks.indices) {
+            stopPlayback()
+            return
+        }
+        val token = ++playbackToken
+        val text = chunks[index]
+        paused = false
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, true).apply()
+        updateNotification("Читает Yandex SpeechKit · LiveTTS")
+        mark("YANDEX_TTS_REQUEST", "chunk=$index chars=${text.length}")
+
+        worker.execute {
+            try {
+                val audioBytes = YandexSpeechKitClient.synthesize(
+                    context = this,
+                    text = text,
+                    apiKey = SpeechKitKeyStore.readApiKey(this),
+                    voice = getSharedPreferences(PREFS, MODE_PRIVATE).getString("yandex_voice", "irina") ?: "irina",
+                    role = getSharedPreferences(PREFS, MODE_PRIVATE).getString("yandex_role", "narrator") ?: "narrator",
+                    speed = getSharedPreferences(PREFS, MODE_PRIVATE).getFloat(KEY_SPEED, 0.92f).coerceIn(0.9f, 1.2f)
+                )
+                if (token != playbackToken) return@execute
+                val audioFile = File(cacheDir, "speechkit_${token}.wav")
+                audioFile.writeBytes(audioBytes)
+                mainHandler.post {
+                    if (token != playbackToken || paused || serviceDestroyed) {
+                        audioFile.delete()
+                        return@post
+                    }
+                    try {
+                        val player = android.media.MediaPlayer()
+                        cloudPlayer = player
+                        player.setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build()
+                        )
+                        player.setOnPreparedListener { prepared ->
+                            if (token == playbackToken && !paused) {
+                                prepared.start()
+                                mark("YANDEX_TTS_PLAYING", "chunk=$index")
+                            } else {
+                                runCatching { prepared.release() }
+                                audioFile.delete()
+                            }
+                        }
+                        player.setOnCompletionListener { finished ->
+                            runCatching { finished.release() }
+                            if (cloudPlayer === finished) cloudPlayer = null
+                            audioFile.delete()
+                            if (token == playbackToken && !paused) {
+                                index++
+                                savePlaybackPosition()
+                                updateWidget()
+                                if (index < chunks.size) speakCloudCurrent() else stopPlayback()
+                            }
+                        }
+                        player.setOnErrorListener { failed, what, extra ->
+                            runCatching { failed.release() }
+                            if (cloudPlayer === failed) cloudPlayer = null
+                            audioFile.delete()
+                            if (token == playbackToken) {
+                                mark("YANDEX_TTS_PLAYER_ERROR", "what=$what extra=$extra")
+                                showSpeechError("Не удалось воспроизвести аудио Яндекса. Код: $what/$extra")
+                            }
+                            true
+                        }
+                        player.setDataSource(audioFile.absolutePath)
+                        player.prepareAsync()
+                    } catch (e: Throwable) {
+                        audioFile.delete()
+                        mark("YANDEX_TTS_PLAYER_SETUP_ERROR", e.localizedMessage ?: e.javaClass.simpleName)
+                        showSpeechError("Не удалось открыть аудио Яндекса: ${e.localizedMessage ?: e.javaClass.simpleName}")
+                    }
+                }
+            } catch (e: Throwable) {
+                if (token == playbackToken) {
+                    mainHandler.post {
+                        mark("YANDEX_TTS_ERROR", "${e.javaClass.simpleName}: ${e.localizedMessage}")
+                        showSpeechError("Ошибка Yandex SpeechKit: ${e.localizedMessage ?: e.javaClass.simpleName}. Проверь интернет и API-ключ.")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun savePlaybackPosition() {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val activeBookId = prefs.getString(KEY_BOOK_ID, "").orEmpty()
+        prefs.edit().apply {
+            putInt(KEY_POSITION, index)
+            if (activeBookId.isNotBlank()) putInt("position_$activeBookId", index)
+        }.apply()
+    }
+
+    private fun releaseCloudPlayer() {
+        cloudPlayer?.let { player ->
+            runCatching { if (player.isPlaying) player.stop() }
+            runCatching { player.reset() }
+            runCatching { player.release() }
+        }
+        cloudPlayer = null
+        cacheDir.listFiles()?.filter { it.name.startsWith("speechkit_") && it.name.endsWith(".wav") }
+            ?.forEach { runCatching { it.delete() } }
+    }
+
     private fun pause() {
         mark("PAUSE")
         paused = true
@@ -343,6 +460,7 @@ class PlaybackService : Service() {
             runCatching { track.release() }
         }
         audioTrack = null
+        releaseCloudPlayer()
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, false).apply()
         updateWidget()
         stopForeground(STOP_FOREGROUND_DETACH)
@@ -360,6 +478,7 @@ class PlaybackService : Service() {
         playbackToken++
         audioTrack?.let { runCatching { it.pause(); it.flush(); it.release() } }
         audioTrack = null
+        releaseCloudPlayer()
         index = target.coerceIn(0, chunks.lastIndex)
         val progressPrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val activeBookId = progressPrefs.getString(KEY_BOOK_ID, "").orEmpty()
@@ -378,6 +497,7 @@ class PlaybackService : Service() {
         playbackToken++
         audioTrack?.let { runCatching { it.pause(); it.flush(); it.release() } }
         audioTrack = null
+        releaseCloudPlayer()
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, false).apply()
         stopForeground(STOP_FOREGROUND_REMOVE)
         updateWidget()
@@ -391,6 +511,7 @@ class PlaybackService : Service() {
         playbackToken++
         audioTrack?.let { runCatching { it.pause(); it.flush(); it.release() } }
         audioTrack = null
+        releaseCloudPlayer()
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, false).apply()
         updateWidget()
         // The diagnostic file is read by MainActivity; do not leave a detached,
@@ -436,7 +557,7 @@ class PlaybackService : Service() {
         AppWidgetManagerCompat(this).refresh()
     }
 
-    private fun isSpeaking() = audioTrack?.playState == AudioTrack.PLAYSTATE_PLAYING
+    private fun isSpeaking() = audioTrack?.playState == AudioTrack.PLAYSTATE_PLAYING || runCatching { cloudPlayer?.isPlaying == true }.getOrDefault(false)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -447,6 +568,7 @@ class PlaybackService : Service() {
         playbackToken++
         audioTrack?.let { runCatching { it.stop(); it.release() } }
         audioTrack = null
+        releaseCloudPlayer()
         worker.execute { runCatching { engine?.release() }; engine = null }
         worker.shutdown()
         super.onDestroy()

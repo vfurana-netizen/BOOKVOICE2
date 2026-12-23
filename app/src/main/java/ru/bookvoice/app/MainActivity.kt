@@ -249,6 +249,57 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(0xFFF4F0E8.toInt())
         }
         panel.addView(value)
+
+        val voiceNames = arrayOf(
+            "Ирина · рассказчик (женский)",
+            "Денис · разговорный (мужской)",
+            "Софья · разговорный (женский)",
+            "Вера · разговорный (женский)",
+            "Сергей · поддержка (мужской)",
+            "Василий · поддержка (мужской)"
+        )
+        val voiceIds = arrayOf("irina", "denis", "sofia", "vera", "sergey", "vasily")
+        val roleIds = arrayOf("narrator", "casual", "casual", "casual", "support", "support")
+        val savedVoice = prefs.getString("yandex_voice", "irina") ?: "irina"
+        val voiceIndex = voiceIds.indexOf(savedVoice).coerceAtLeast(0)
+        val voiceButton = playerButton("Онлайн-голос: " + voiceNames[voiceIndex]) {
+            AlertDialog.Builder(this)
+                .setTitle("Голос Yandex LiveTTS")
+                .setSingleChoiceItems(voiceNames, voiceIds.indexOf(prefs.getString("yandex_voice", "irina")).coerceAtLeast(0)) { dialog, which ->
+                    prefs.edit().putString("yandex_voice", voiceIds[which])
+                        .putString("yandex_role", roleIds[which]).apply()
+                    dialog.dismiss()
+                    showVoiceSettings()
+                }
+                .setNegativeButton("Закрыть", null)
+                .show()
+        }
+        panel.addView(voiceButton, margin(top = 10, bottom = 8))
+
+        val apiKeyInput = android.widget.EditText(this).apply {
+            hint = "API-ключ сервисного аккаунта Yandex Cloud"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+            textSize = 13f
+            setTextColor(0xFFF4F0E8.toInt())
+            setHintTextColor(0xFF8999A8.toInt())
+        }
+        panel.addView(apiKeyInput, margin(bottom = 6))
+        panel.addView(TextView(this).apply {
+            text = if (SpeechKitKeyStore.readApiKey(this@MainActivity).isNotBlank())
+                "Ключ уже сохранён и зашифрован на устройстве. Введи новый только для замены."
+            else "Без ключа приложение продолжит читать встроенным офлайн-голосом Piper."
+            textSize = 11f
+            setTextColor(0xFF9BAAB7.toInt())
+        }, margin(bottom = 4))
+
+        val clearCloud = android.widget.CheckBox(this).apply {
+            text = "Отключить онлайн-голос и удалить ключ"
+            setTextColor(0xFFE2C18A.toInt())
+            buttonTintList = android.content.res.ColorStateList.valueOf(0xFFE2C18A.toInt())
+        }
+        panel.addView(clearCloud)
+
         val speed = SeekBar(this).apply {
             max = 70
             progress = ((saved - 0.65f) * 100f).toInt().coerceIn(0, 70)
@@ -273,7 +324,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("Сохранить") { _, _ ->
                 val rate = 0.65f + speed.progress / 100f
                 prefs.edit().putFloat(PlaybackService.KEY_SPEED, rate).apply()
-                toast("Скорость сохранена")
+                if (clearCloud.isChecked) {
+                    SpeechKitKeyStore.clearApiKey(this)
+                } else if (apiKeyInput.text.toString().isNotBlank()) {
+                    SpeechKitKeyStore.saveApiKey(this, apiKeyInput.text.toString().trim())
+                }
+                toast(if (SpeechKitKeyStore.readApiKey(this).isNotBlank())
+                    "Настройки сохранены. Онлайн-голос включён."
+                else "Настройки сохранены. Используется офлайн-голос.")
             }
             .setNegativeButton("Отмена", null)
             .show()
