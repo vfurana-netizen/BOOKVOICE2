@@ -2,15 +2,23 @@ package ru.bookvoice.app
 
 import android.app.*
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
+import android.os.Looper
 import androidx.core.app.NotificationCompat
+import com.k2fsa.sherpa.onnx.GenerationConfig
+import com.k2fsa.sherpa.onnx.OfflineTts
+import com.k2fsa.sherpa.onnx.OfflineTtsConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import java.io.File
-import java.util.Locale
+import java.util.concurrent.Executors
 
-class PlaybackService : Service(), TextToSpeech.OnInitListener {
+class PlaybackService : Service() {
     companion object {
         const val ACTION_PLAY = "ru.bookvoice.app.PLAY"
         const val ACTION_PAUSE = "ru.bookvoice.app.PAUSE"
@@ -23,19 +31,21 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
         const val PREFS = "bookvoice"
         const val KEY_POSITION = "position"
         const val KEY_PLAYING = "playing"
-        const val KEY_TTS_ENGINE = "tts_engine_package"
-        const val KEY_TTS_VOICE = "tts_voice_name"
+        private const val MODEL_ASSET_DIR = "tts-model"
+        private const val MODEL_DIR_NAME = "tts-model"
+        private const val CHUNK_LIMIT = 700
     }
 
-    private var tts: TextToSpeech? = null
+    private val worker = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile private var playbackToken = 0
+    @Volatile private var audioTrack: AudioTrack? = null
+    private var engine: OfflineTts? = null
+    private var initializing = false
     private var chunks: List<String> = emptyList()
     private var index = 0
-    private var ready = false
-    private var russianReady = false
-    private var paused = false
+    private var paused = true
     private var pendingPlay = false
-    private var currentUtteranceId: String? = null
-    private var engineStartError: String? = null
 
     private fun mark(stage: String, detail: String = "") {
         runCatching {
@@ -45,151 +55,127 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun safeStopTts() { runCatching { tts?.stop() } }
-
     override fun onCreate() {
         super.onCreate()
-        mark("SERVICE_CREATED")
-        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            mark("UNCAUGHT_EXCEPTION", "${thread.name}: ${error.javaClass.name}: ${error.message}")
-            android.os.Process.killProcess(android.os.Process.myPid())
-        }
+        mark("SERVICE_CREATED", "sherpa-onnx Piper ru_RU-ruslan-medium")
         createChannel()
-        val selectedEngine = getSharedPreferences(PREFS, MODE_PRIVATE)
-            .getString(KEY_TTS_ENGINE, "").orEmpty()
-        mark("TTS_INITIALIZING", selectedEngine.ifBlank { "default" })
-        tts = try {
-            if (selectedEngine.isBlank()) TextToSpeech(this, this)
-            else TextToSpeech(this, this, selectedEngine)
-        } catch (e: Exception) {
-            engineStartError = "Не удалось запустить выбранный движок озвучки: ${e.localizedMessage ?: e.javaClass.simpleName}"
-            mark("TTS_INIT_EXCEPTION", engineStartError.orEmpty())
-            null
-        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIFICATION_ID, notification("Подготовка русского голоса"))
-        engineStartError?.let {
-            showSpeechError(it)
-            return START_NOT_STICKY
-        }
         when (intent?.action) {
             ACTION_PAUSE -> pause()
             ACTION_STOP -> stopPlayback()
             ACTION_SEEK -> seekTo(intent.getIntExtra(EXTRA_SEEK_INDEX, 0))
-            ACTION_TOGGLE -> if (paused || !isSpeaking()) startOrResume() else pause()
+            ACTION_TOGGLE -> if (paused) startOrResume() else pause()
             ACTION_PLAY, null -> startOrResume()
         }
-        return START_STICKY
-    }
-
-    override fun onInit(status: Int) {
-        mark("TTS_INIT_CALLBACK", "status=$status")
-        ready = status == TextToSpeech.SUCCESS
-        val engine = tts
-        if (!ready || engine == null) {
-            showSpeechError("Не удалось запустить синтез речи")
-            return
-        }
-
-        mark("TTS_INIT_OK")
-        val russian = Locale("ru", "RU")
-        val savedVoice = getSharedPreferences(PREFS, MODE_PRIVATE)
-            .getString(KEY_TTS_VOICE, "").orEmpty()
-        val russianVoices = try {
-            engine.voices
-                ?.filter { it.locale.language.equals("ru", ignoreCase = true) }
-                ?.sortedBy { it.isNetworkConnectionRequired }
-                .orEmpty()
-        } catch (_: Exception) { emptyList() }
-        val russianVoice = russianVoices.firstOrNull { it.name == savedVoice }
-            ?: russianVoices.firstOrNull()
-
-        val languageResult = try {
-            if (russianVoice != null) {
-                // setLanguage may replace the active voice in some Android TTS engines.
-                // Set the locale first, then explicitly restore the selected Russian voice.
-                val result = engine.setLanguage(russianVoice.locale)
-                if (result >= TextToSpeech.LANG_AVAILABLE) engine.voice = russianVoice
-                result
-            } else {
-                engine.setLanguage(russian)
-            }
-        } catch (_: Exception) {
-            TextToSpeech.LANG_NOT_SUPPORTED
-        }
-        // LANG_AVAILABLE is not enough on some vendor TTS engines: verify the
-        // locale that the engine actually activated before reading any book text.
-        val activeLocale = runCatching { engine.voice?.locale ?: engine.language }.getOrNull()
-            ?: russianVoice?.locale
-        russianReady = languageResult >= TextToSpeech.LANG_AVAILABLE &&
-            activeLocale?.language.equals("ru", ignoreCase = true)
-        mark("LANGUAGE_CHECK", "result=$languageResult locale=${activeLocale?.toLanguageTag()} russian=$russianReady")
-        if (russianReady) {
-            engine.setSpeechRate(1.0f)
-            engine.setPitch(1.0f)
-        }
-
-        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) { }
-
-            override fun onError(id: String?) {
-                if (id != currentUtteranceId || paused) return
-                showSpeechError("Ошибка синтеза речи. Проверь установленный русский голос в настройках Android.")
-            }
-
-            override fun onError(id: String?, errorCode: Int) {
-                if (id != currentUtteranceId || paused) return
-                showSpeechError("Русский голос вернул ошибку $errorCode. Проверь данные и настройки синтеза речи Android.")
-            }
-
-            override fun onDone(id: String?) {
-                if (id != currentUtteranceId || paused) return
-                index++
-                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(KEY_POSITION, index).apply()
-                if (index < chunks.size) speakCurrent() else stopPlayback()
-                updateWidget()
-            }
-        })
-
-        if (!russianReady) {
-            showSpeechError("Русский голос не установлен. Установи русский голос в настройках преобразования текста в речь Android.")
-        } else if (pendingPlay || getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_PLAYING, false)) {
-            startOrResume()
-        }
+        return START_NOT_STICKY
     }
 
     private fun startOrResume() {
         pendingPlay = true
-        val file = File(filesDir, "current_book.txt")
+        val book = File(filesDir, "current_book.txt")
         if (chunks.isEmpty()) {
-            if (!file.exists()) {
-                showSpeechError("Сначала выбери книгу FB2")
+            if (!book.exists()) {
+                showSpeechError("Сначала выбери книгу в библиотеке.")
                 return
             }
-            mark("READ_BOOK_BEGIN", "bytes=${file.length()}")
-            val text = file.readText(Charsets.UTF_8)
-            val chunkLimit = (TextToSpeech.getMaxSpeechInputLength() - 100).coerceAtLeast(500)
-            chunks = splitForTts(text, chunkLimit)
-            mark("BOOK_CHUNKED", "chars=${text.length} chunks=${chunks.size} limit=$chunkLimit")
-            index = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(KEY_POSITION, 0).coerceIn(0, chunks.size)
+            mark("READ_BOOK_BEGIN", "bytes=${book.length()}")
+            val text = runCatching { book.readText(Charsets.UTF_8) }.getOrElse {
+                showSpeechError("Не удалось прочитать файл книги: ${it.localizedMessage}")
+                return
+            }
+            chunks = splitForTts(text, CHUNK_LIMIT)
+            if (chunks.isEmpty()) {
+                showSpeechError("В книге не найден текст для чтения.")
+                return
+            }
+            index = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getInt(KEY_POSITION, 0).coerceIn(0, chunks.lastIndex)
+            mark("BOOK_CHUNKED", "chars=${text.length} chunks=${chunks.size}")
         }
-        if (!ready) {
-            mark("WAITING_FOR_TTS_INIT")
+
+        if (engine != null) {
+            pendingPlay = false
+            speakCurrent()
             return
         }
-        if (!russianReady) {
-            showSpeechError("Русский голос не установлен. Настройки Android → Спец. возможности или Система → Синтез речи.")
+        if (initializing) return
+
+        initializing = true
+        mark("MODEL_LOADING")
+        updateNotification("Загрузка встроенного русского голоса…")
+        worker.execute {
+            try {
+                val modelDir = File(filesDir, MODEL_DIR_NAME)
+                val marker = File(modelDir, ".ready")
+                if (!marker.exists()) {
+                    modelDir.deleteRecursively()
+                    copyAssetFolder(MODEL_ASSET_DIR, modelDir)
+                    marker.writeText("sherpa-onnx-v2.0.4")
+                }
+                val model = File(modelDir, "ru_RU-ruslan-medium.onnx")
+                val tokens = File(modelDir, "tokens.txt")
+                val espeakData = File(modelDir, "espeak-ng-data")
+                check(model.isFile && tokens.isFile && espeakData.isDirectory) {
+                    "Не найдены файлы русской голосовой модели."
+                }
+                val config = OfflineTtsConfig(
+                    model = OfflineTtsModelConfig(
+                        vits = OfflineTtsVitsModelConfig(
+                            model = model.absolutePath,
+                            tokens = tokens.absolutePath,
+                            dataDir = espeakData.absolutePath
+                        ),
+                        numThreads = 4,
+                        debug = false,
+                        provider = "cpu"
+                    ),
+                    maxNumSentences = 1
+                )
+                val created = OfflineTts(config = config)
+                mainHandler.post {
+                    engine = created
+                    initializing = false
+                    mark("MODEL_READY", "lang=${created.lang()} sampleRate=${created.sampleRate()}")
+                    if (pendingPlay) {
+                        pendingPlay = false
+                        speakCurrent()
+                    }
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    initializing = false
+                    mark("MODEL_LOAD_ERROR", "${e.javaClass.simpleName}: ${e.localizedMessage}")
+                    showSpeechError("Не удалось загрузить встроенный русский голос: ${e.localizedMessage ?: e.javaClass.simpleName}")
+                }
+            }
+        }
+    }
+
+    private fun copyAssetFolder(assetPath: String, destination: File) {
+        destination.mkdirs()
+        val children = assets.list(assetPath).orEmpty()
+        if (children.isEmpty()) {
+            File(destination.parentFile, destination.name).outputStream().use { output ->
+                assets.open(assetPath).use { input -> input.copyTo(output) }
+            }
             return
         }
-        pendingPlay = false
-        paused = false
-        mark("PLAYBACK_START", "chunk=$index/${chunks.size}")
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, true).apply()
-        startForeground(NOTIFICATION_ID, notification("Чтение на русском языке"))
-        speakCurrent()
-        updateWidget()
+        children.forEach { child ->
+            val childAsset = "$assetPath/$child"
+            val childDestination = File(destination, child)
+            val nested = assets.list(childAsset).orEmpty()
+            if (nested.isEmpty()) {
+                childDestination.parentFile?.mkdirs()
+                assets.open(childAsset).use { input ->
+                    childDestination.outputStream().use { output -> input.copyTo(output) }
+                }
+            } else {
+                copyAssetFolder(childAsset, childDestination)
+            }
+        }
     }
 
     private fun splitForTts(text: String, limit: Int): List<String> {
@@ -201,7 +187,7 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
                 result.add(remaining)
                 break
             }
-            var cut = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', '\n', ';', ':'), limit)
+            var cut = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', '…', '\n', ';', ':'), limit)
             if (cut < limit / 2) cut = remaining.lastIndexOf(' ', limit)
             if (cut < limit / 2) cut = limit
             result.add(remaining.substring(0, cut).trim())
@@ -210,41 +196,86 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
         return result.filter { it.isNotBlank() }
     }
 
-    private fun seekTo(target: Int) {
-        val file = File(filesDir, "current_book.txt")
-        if (chunks.isEmpty() && file.exists()) {
-            val text = file.readText()
-            chunks = text.chunked(TextToSpeech.getMaxSpeechInputLength() - 100)
-        }
-        if (chunks.isEmpty()) return
-        index = target.coerceIn(0, chunks.lastIndex)
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(KEY_POSITION, index).apply()
-        val shouldResume = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_PLAYING, false)
-        if (shouldResume && ready && russianReady) {
-            paused = false
-            speakCurrent()
-        } else {
-            paused = true
-        }
-        updateWidget()
-    }
-
     private fun speakCurrent() {
         if (index !in chunks.indices) {
             stopPlayback()
             return
         }
-        val id = "bookvoice_${System.currentTimeMillis()}_$index"
-        currentUtteranceId = id
-        mark("SPEAK_REQUEST", "chunk=$index length=${chunks[index].length}")
-        val result = try {
-            tts?.speak(chunks[index], TextToSpeech.QUEUE_FLUSH, null, id)
-        } catch (e: Exception) {
-            mark("SPEAK_EXCEPTION", "${e.javaClass.simpleName}: ${e.localizedMessage}")
-            TextToSpeech.ERROR
-        }
-        if (result == TextToSpeech.ERROR || result == null) {
-            showSpeechError("Android не смог начать озвучивание. Проверь движок и русский голос в настройках синтеза речи.")
+        val text = chunks[index]
+        val token = ++playbackToken
+        paused = false
+        pendingPlay = false
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, true).apply()
+        startForeground(NOTIFICATION_ID, notification("Читает встроенный русский голос"))
+        mark("SPEAK_REQUEST", "chunk=$index length=${text.length}")
+
+        worker.execute {
+            try {
+                val activeEngine = engine ?: error("Русская модель ещё не загружена")
+                val audio = activeEngine.generateWithConfig(
+                    text = text,
+                    config = GenerationConfig(sid = 0, speed = 1.0f, silenceScale = 0.2f)
+                )
+                if (token != playbackToken) return@execute
+                check(audio.samples.isNotEmpty()) { "Модель вернула пустой аудиофрагмент." }
+                val minBuffer = AudioTrack.getMinBufferSize(
+                    audio.sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
+                )
+                check(minBuffer > 0) { "Android не смог подготовить аудиовыход." }
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setSampleRate(audio.sampleRate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(maxOf(minBuffer, 8192))
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
+                audioTrack = track
+                track.play()
+                val pcm = ShortArray(audio.samples.size)
+                for (i in audio.samples.indices) {
+                    val sample = (audio.samples[i].coerceIn(-1.0f, 1.0f) * 32767.0f).toInt()
+                    pcm[i] = sample.toShort()
+                }
+                var offset = 0
+                while (offset < pcm.size && token == playbackToken) {
+                    val count = minOf(4096, pcm.size - offset)
+                    val written = track.write(pcm, offset, count, AudioTrack.WRITE_BLOCKING)
+                    if (written < 0) error("Ошибка аудиовыхода: $written")
+                    if (written == 0) break
+                    offset += written
+                }
+                if (token == playbackToken) {
+                    track.stop()
+                    mainHandler.post {
+                        if (token == playbackToken && !paused) {
+                            index++
+                            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                .putInt(KEY_POSITION, index).apply()
+                            updateWidget()
+                            if (index < chunks.size) speakCurrent() else stopPlayback()
+                        }
+                    }
+                }
+                runCatching { track.release() }
+                if (audioTrack === track) audioTrack = null
+            } catch (e: Exception) {
+                if (token == playbackToken) {
+                    mainHandler.post {
+                        mark("PLAYBACK_ERROR", "${e.javaClass.simpleName}: ${e.localizedMessage}")
+                        showSpeechError("Ошибка русской озвучки: ${e.localizedMessage ?: e.javaClass.simpleName}")
+                    }
+                }
+            }
         }
     }
 
@@ -252,20 +283,43 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
         mark("PAUSE")
         paused = true
         pendingPlay = false
-        currentUtteranceId = null
-        tts?.stop()
+        playbackToken++
+        audioTrack?.let { track ->
+            runCatching { track.pause() }
+            runCatching { track.flush() }
+            runCatching { track.release() }
+        }
+        audioTrack = null
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, false).apply()
         updateWidget()
         stopForeground(STOP_FOREGROUND_DETACH)
         updateNotification("Пауза")
     }
 
+    private fun seekTo(target: Int) {
+        if (chunks.isEmpty()) {
+            val file = File(filesDir, "current_book.txt")
+            if (!file.exists()) return
+            chunks = splitForTts(file.readText(Charsets.UTF_8), CHUNK_LIMIT)
+        }
+        if (chunks.isEmpty()) return
+        val shouldResume = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_PLAYING, false)
+        playbackToken++
+        audioTrack?.let { runCatching { it.pause(); it.flush(); it.release() } }
+        audioTrack = null
+        index = target.coerceIn(0, chunks.lastIndex)
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(KEY_POSITION, index).apply()
+        if (shouldResume) startOrResume() else paused = true
+        updateWidget()
+    }
+
     private fun stopPlayback() {
         mark("STOP")
         paused = true
         pendingPlay = false
-        currentUtteranceId = null
-        tts?.stop()
+        playbackToken++
+        audioTrack?.let { runCatching { it.pause(); it.flush(); it.release() } }
+        audioTrack = null
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, false).apply()
         stopForeground(STOP_FOREGROUND_REMOVE)
         updateWidget()
@@ -274,17 +328,16 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
 
     private fun showSpeechError(message: String) {
         mark("PLAYBACK_ERROR", message)
-        pendingPlay = false
         paused = true
-        currentUtteranceId = null
-        tts?.stop()
+        pendingPlay = false
+        playbackToken++
+        audioTrack?.let { runCatching { it.pause(); it.flush(); it.release() } }
+        audioTrack = null
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, false).apply()
         updateNotification(message)
         updateWidget()
         stopForeground(STOP_FOREGROUND_DETACH)
     }
-
-    private fun isSpeaking() = tts?.isSpeaking == true
 
     private fun notification(text: String): android.app.Notification =
         NotificationCompat.Builder(this, CHANNEL)
@@ -298,7 +351,10 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
 
     private fun servicePending(action: String): PendingIntent {
         val i = Intent(this, PlaybackService::class.java).setAction(action)
-        return PendingIntent.getService(this, action.hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return PendingIntent.getService(
+            this, action.hashCode(), i,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     private fun updateNotification(text: String) {
@@ -308,8 +364,11 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(CHANNEL, "BOOKVOICE воспроизведение", NotificationManager.IMPORTANCE_LOW)
-            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
+            val channel = NotificationChannel(
+                CHANNEL, "BOOKVOICE воспроизведение", NotificationManager.IMPORTANCE_LOW
+            )
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
+                .createNotificationChannel(channel)
         }
     }
 
@@ -317,12 +376,17 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
         AppWidgetManagerCompat(this).refresh()
     }
 
+    private fun isSpeaking() = audioTrack?.playState == AudioTrack.PLAYSTATE_PLAYING
+
     override fun onBind(intent: Intent?): IBinder? = null
+
     override fun onDestroy() {
         mark("SERVICE_DESTROYED")
-        currentUtteranceId = null
-        safeStopTts()
-        runCatching { tts?.shutdown() }
+        playbackToken++
+        audioTrack?.let { runCatching { it.stop(); it.release() } }
+        audioTrack = null
+        worker.execute { runCatching { engine?.release() }; engine = null }
+        worker.shutdown()
         super.onDestroy()
     }
 }
