@@ -58,15 +58,25 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
         }
 
         val russian = Locale("ru", "RU")
-        val availability = engine.isLanguageAvailable(russian)
-        russianReady = availability >= TextToSpeech.LANG_AVAILABLE
-        if (russianReady) {
-            engine.setLanguage(russian)
-            val russianVoice = engine.voices
-                ?.filter { it.locale.language == "ru" }
+        val russianVoice = try {
+            engine.voices
+                ?.filter { it.locale.language.equals("ru", ignoreCase = true) }
                 ?.sortedBy { it.isNetworkConnectionRequired }
                 ?.firstOrNull()
-            if (russianVoice != null) engine.voice = russianVoice
+        } catch (_: Exception) { null }
+
+        val languageResult = try {
+            if (russianVoice != null) {
+                engine.voice = russianVoice
+                engine.setLanguage(russianVoice.locale)
+            } else {
+                engine.setLanguage(russian)
+            }
+        } catch (_: Exception) {
+            TextToSpeech.LANG_NOT_SUPPORTED
+        }
+        russianReady = languageResult >= TextToSpeech.LANG_AVAILABLE
+        if (russianReady) {
             engine.setSpeechRate(1.0f)
             engine.setPitch(1.0f)
         }
@@ -76,7 +86,12 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
 
             override fun onError(id: String?) {
                 if (id != currentUtteranceId || paused) return
-                showSpeechError("Ошибка русского голоса. Проверь настройки синтеза речи Android.")
+                showSpeechError("Ошибка синтеза речи. Проверь установленный русский голос в настройках Android.")
+            }
+
+            override fun onError(id: String?, errorCode: Int) {
+                if (id != currentUtteranceId || paused) return
+                showSpeechError("Русский голос вернул ошибку $errorCode. Проверь данные и настройки синтеза речи Android.")
             }
 
             override fun onDone(id: String?) {
@@ -127,7 +142,10 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
         }
         val id = "bookvoice_$index"
         currentUtteranceId = id
-        tts?.speak(chunks[index], TextToSpeech.QUEUE_FLUSH, null, id)
+        val result = tts?.speak(chunks[index], TextToSpeech.QUEUE_FLUSH, null, id)
+        if (result == TextToSpeech.ERROR) {
+            showSpeechError("Android не смог начать озвучивание. Проверь движок и русский голос в настройках синтеза речи.")
+        }
     }
 
     private fun pause() {
