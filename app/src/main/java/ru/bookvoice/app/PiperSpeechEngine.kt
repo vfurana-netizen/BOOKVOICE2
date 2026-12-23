@@ -8,9 +8,6 @@ import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
-import com.k2fsa.sherpa.onnx.GenerationConfig
-import com.github.csukuangfj.piper.phonemize.piperPhonemizeInitialize
-import com.github.csukuangfj.piper.phonemize.piperPhonemizeText
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import java.io.BufferedInputStream
@@ -26,11 +23,15 @@ import java.net.URL
  */
 class PiperSpeechEngine(private val context: Context) {
     companion object {
-        const val RUSLAN = "ru_RU-ruslan-medium"
-        const val IRINA = "ru_RU-irina-medium"
+        const val RUSLAN = "ru_RU-g6000-medium"
+        const val IRINA = "ru_RU-mari-medium_epoch6399"
         private const val ESPEAK_URL =
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/espeak-ng-data.tar.bz2"
-        private const val HF = "https://huggingface.co/csukuangfj"
+        private const val TOKENS_URL =
+            "https://huggingface.co/csukuangfj/vits-piper-ru_RU-ruslan-medium/resolve/main/tokens.txt"
+        private const val CUSTOM_ESPEAK_BASE =
+            "https://raw.githubusercontent.com/mitrokun/espeak-ng-data/main/espeak-ng-data"
+        private const val MODEL_BASE = "https://raw.githubusercontent.com/mitrokun/espeak-ng-data/main/voice"
         private const val STRESS_DICT_URL = "https://github.com/davnozdu/supertonic-dictionaries/releases/download/russian-v1.1/russian_accents_max8.sacc"
     }
 
@@ -44,19 +45,8 @@ class PiperSpeechEngine(private val context: Context) {
         ensureModel(voiceId)
         if (!shouldContinue()) return
         val markedText = stressDictionary?.apply(text) ?: text
-        val phonemes = piperPhonemizeText(markedText, "ru")
-            ?: error("Не удалось подготовить русское произношение")
-        val audio = try {
-            val config = GenerationConfig().apply {
-                sid = 0
-                speed = 1.0f
-                phonemeCodepoints = Array(phonemes.numSentences) { i -> phonemes.getPhonemes(i) }
-            }
-            tts?.generateWithConfig("", config)
-                ?: error("Не удалось создать русскую речь")
-        } finally {
-            phonemes.close()
-        }
+        val audio = tts?.generate(text = markedText, sid = 0, speed = 1.0f)
+            ?: error("Не удалось создать русскую речь")
         if (shouldContinue()) play(audio.samples, audio.sampleRate)
     }
 
@@ -78,16 +68,19 @@ class PiperSpeechEngine(private val context: Context) {
             extractEspeak(archive, root)
             archive.delete()
         }
-        check(piperPhonemizeInitialize(espeak.absolutePath) == 0) {
-            "Не удалось запустить русский модуль произношения"
+        // Custom Russian rules add explicit stress support. These files must
+        // be paired with models trained against this phoneme inventory.
+        listOf("phondata", "phondata-manifest", "phonindex", "phontab", "ru_dict").forEach { name ->
+            val target = File(espeak, name)
+            if (!target.exists() || target.length() == 0L) download("$CUSTOM_ESPEAK_BASE/$name", target)
         }
         val dictFile = File(root, "russian_accents_max8.sacc")
         if (!dictFile.exists()) download(STRESS_DICT_URL, dictFile)
         stressDictionary?.close()
         stressDictionary = RussianStressDictionary.open(dictFile)
             ?: error("Не удалось открыть словарь русских ударений")
-        if (!tokens.exists()) download("$HF/vits-piper-$voiceId/resolve/main/tokens.txt", tokens)
-        if (!onnx.exists()) download("$HF/vits-piper-$voiceId/resolve/main/$voiceId.onnx", onnx)
+        if (!tokens.exists()) download(TOKENS_URL, tokens)
+        if (!onnx.exists()) download("$MODEL_BASE/$voiceId.onnx", onnx)
 
         val vits = OfflineTtsVitsModelConfig(
             model = onnx.absolutePath,
