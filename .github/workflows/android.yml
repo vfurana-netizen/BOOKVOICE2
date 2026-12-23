@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feature/piper-sherpa-tts" ]
   workflow_dispatch:
 
 permissions:
