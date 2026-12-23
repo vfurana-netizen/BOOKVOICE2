@@ -493,6 +493,7 @@ class PlaybackService : Service() {
         audioTrack?.let { runCatching { it.pause(); it.flush(); it.release() } }
         audioTrack = null
         releaseCloudPlayer()
+        runCatching { ruVoiceTts?.stop() }
         baseCharOffset = target
         chunks = splitForTts(fullText.substring(target), CHUNK_LIMIT)
         index = 0
@@ -578,6 +579,7 @@ class PlaybackService : Service() {
         audioTrack?.let { runCatching { it.pause(); it.flush(); it.release() } }
         audioTrack = null
         releaseCloudPlayer()
+        runCatching { ruVoiceTts?.stop() }
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, false).apply()
         updateWidget()
         // The diagnostic file is read by MainActivity; do not leave a detached,
