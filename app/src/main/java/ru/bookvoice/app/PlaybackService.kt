@@ -26,6 +26,8 @@ class PlaybackService : Service() {
         const val KEY_POSITION = "position"
         const val KEY_PLAYING = "playing"
         const val KEY_PIPER_VOICE = "piper_voice"
+        const val KEY_TTS_ENGINE = "tts_engine"
+        const val KEY_TTS_VOICE = "tts_voice"
     }
 
     private val worker = Executors.newSingleThreadExecutor()
