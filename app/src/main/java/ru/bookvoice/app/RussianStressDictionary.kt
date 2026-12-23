@@ -30,7 +30,7 @@ class RussianStressDictionary private constructor(
             // An explicit ё already identifies the stressed vowel.
             if (word.any { it == 'ё' || it == 'Ё' }) return@replace word
             val stressed = lookup(word.lowercase(Locale.ROOT)) ?: return@replace word
-            if (stressed.replace("\\u0301", "").length == word.length) {
+            if (stressed.replace("\u0301", "").length == word.length) {
                 toPiperStress(restoreCase(word, stressed))
             } else word
         }
