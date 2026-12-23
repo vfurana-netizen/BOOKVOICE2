@@ -30,6 +30,8 @@ class PlaybackService : Service() {
         const val NOTIFICATION_ID = 71
         const val PREFS = "bookvoice"
         const val KEY_POSITION = "position"
+        const val KEY_BOOK_ID = "current_book_id"
+        const val KEY_SPEED = "speech_speed"
         const val KEY_PLAYING = "playing"
         // Kept for compatibility with the legacy settings screen code.
         const val KEY_TTS_ENGINE = "tts_engine_package"
@@ -95,8 +97,12 @@ class PlaybackService : Service() {
                 showSpeechError("В книге не найден текст для чтения.")
                 return
             }
-            index = getSharedPreferences(PREFS, MODE_PRIVATE)
-                .getInt(KEY_POSITION, 0).coerceIn(0, chunks.lastIndex)
+            val positionPrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+            val bookId = positionPrefs.getString(KEY_BOOK_ID, "").orEmpty()
+            val savedPosition = if (bookId.isNotBlank()) {
+                positionPrefs.getInt("position_$bookId", positionPrefs.getInt(KEY_POSITION, 0))
+            } else positionPrefs.getInt(KEY_POSITION, 0)
+            index = savedPosition.coerceIn(0, chunks.lastIndex)
             mark("BOOK_CHUNKED", "chars=${text.length} chunks=${chunks.size}")
         }
 
@@ -229,7 +235,12 @@ class PlaybackService : Service() {
                 val activeEngine = engine ?: error("Русская модель ещё не загружена")
                 val audio = activeEngine.generateWithConfig(
                     text = text,
-                    config = GenerationConfig(sid = 0, speed = 1.0f, silenceScale = 0.2f)
+                    config = GenerationConfig(
+                        sid = 0,
+                        speed = getSharedPreferences(PREFS, MODE_PRIVATE)
+                            .getFloat(KEY_SPEED, 0.92f).coerceIn(0.65f, 1.35f),
+                        silenceScale = 0.75f
+                    )
                 )
                 if (token != playbackToken) return@execute
                 check(audio.samples.isNotEmpty()) { "Модель вернула пустой аудиофрагмент." }
@@ -291,8 +302,12 @@ class PlaybackService : Service() {
                     mainHandler.post {
                         if (token == playbackToken && !paused) {
                             index++
-                            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                .putInt(KEY_POSITION, index).apply()
+                            val progressPrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+                            val activeBookId = progressPrefs.getString(KEY_BOOK_ID, "").orEmpty()
+                            progressPrefs.edit().apply {
+                                putInt(KEY_POSITION, index)
+                                if (activeBookId.isNotBlank()) putInt("position_$activeBookId", index)
+                            }.apply()
                             updateWidget()
                             if (index < chunks.size) speakCurrent() else stopPlayback()
                         }
@@ -346,7 +361,12 @@ class PlaybackService : Service() {
         audioTrack?.let { runCatching { it.pause(); it.flush(); it.release() } }
         audioTrack = null
         index = target.coerceIn(0, chunks.lastIndex)
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(KEY_POSITION, index).apply()
+        val progressPrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val activeBookId = progressPrefs.getString(KEY_BOOK_ID, "").orEmpty()
+        progressPrefs.edit().apply {
+            putInt(KEY_POSITION, index)
+            if (activeBookId.isNotBlank()) putInt("position_$activeBookId", index)
+        }.apply()
         if (shouldResume) startOrResume() else paused = true
         updateWidget()
     }
