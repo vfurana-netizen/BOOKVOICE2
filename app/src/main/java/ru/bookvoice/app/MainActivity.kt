@@ -158,7 +158,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 result.add(remaining)
                 break
             }
-            var cut = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', '…', '\\n', ';', ':'), limit)
+            var cut = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', '…', '\n', ';', ':'), limit)
             if (cut < limit / 2) cut = remaining.lastIndexOf(' ', limit)
             if (cut < limit / 2) cut = limit
             result.add(remaining.substring(0, cut).trim())
