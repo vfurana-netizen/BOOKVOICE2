@@ -12,9 +12,6 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import org.xmlpull.v1.XmlPullParser
-import org.xmlpull.v1.XmlPullParserFactory
-import java.io.InputStream
 
 class MainActivity : Activity() {
     private var bookText = ""
@@ -121,7 +118,7 @@ class MainActivity : Activity() {
         bookCard.addView(bookTop)
 
         statusView = TextView(this).apply {
-            text = "Выбери файл FB2, который хранится на телефоне"
+            text = "Поддерживаются FB2, EPUB, TXT, PDF, DOCX, HTML и RTF"
             textSize = 12f
             setTextColor(0xFF9AA8B5.toInt())
         }
@@ -130,7 +127,7 @@ class MainActivity : Activity() {
         bookCard.addView(statusView, statusParams)
 
         val openButton = Button(this).apply {
-            text = "＋   Открыть книгу FB2"
+            text = "＋   Открыть книгу"
             textSize = 14f
             isAllCaps = false
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
@@ -249,7 +246,7 @@ class MainActivity : Activity() {
             return
         }
 
-        val displayName = queryDisplayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Книга FB2"
+        val displayName = queryDisplayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Книга"
         titleView.text = displayName
         statusView.text = "Файл выбран. Загружаю книгу…"
         try {
@@ -260,14 +257,9 @@ class MainActivity : Activity() {
             }
             val stream = contentResolver.openInputStream(uri)
                 ?: throw IllegalStateException("Не удалось открыть выбранный файл")
-            val parsed = stream.use { parseFb2(it) }
-            if (parsed.isBlank()) {
-                bookText = ""
-                statusView.text = "Файл выбран, но текст FB2 не найден"
-                toast("В файле не найден текст книги. Проверь, что это FB2.")
-                return
-            }
-            bookText = parsed
+            val imported = BookImporter.import(this, displayName, stream)
+            bookText = imported.text
+            titleView.text = imported.title
             openFileOutput("current_book.txt", MODE_PRIVATE).use {
                 it.write(bookText.toByteArray(Charsets.UTF_8))
             }
@@ -275,12 +267,12 @@ class MainActivity : Activity() {
                 .putInt(PlaybackService.KEY_POSITION, 0)
                 .putBoolean(PlaybackService.KEY_PLAYING, false)
                 .apply()
-            statusView.text = "Книга загружена • ${bookText.length} символов"
+            statusView.text = "${imported.format} • ${bookText.length} символов • готово к чтению"
             BookWidget.refresh(this)
             toast("Книга загружена")
         } catch (e: Exception) {
             statusView.text = "Не удалось загрузить книгу: ${e.localizedMessage ?: e.javaClass.simpleName}"
-            toast("Ошибка FB2: ${e.localizedMessage ?: e.javaClass.simpleName}")
+            toast("Ошибка импорта: ${e.localizedMessage ?: e.javaClass.simpleName}")
         }
     }
 
@@ -292,28 +284,6 @@ class MainActivity : Activity() {
         } catch (_: Exception) { null }
     }
 
-    private fun parseFb2(input: InputStream): String {
-        val parser = XmlPullParserFactory.newInstance().newPullParser()
-        parser.setInput(input, null)
-        val out = StringBuilder()
-        var event = parser.eventType
-        while (event != XmlPullParser.END_DOCUMENT) {
-            when (event) {
-                XmlPullParser.TEXT, XmlPullParser.CDSECT -> {
-                    val value = parser.text.orEmpty()
-                    if (value.isNotBlank()) out.append(value)
-                }
-                XmlPullParser.END_TAG -> {
-                    when (parser.name.lowercase()) {
-                        "p", "v", "subtitle", "title", "empty-line" -> out.append("\n")
-                    }
-                }
-            }
-            event = parser.next()
-        }
-        return out.toString().replace(Regex("[\\t ]+"), " ")
-            .replace(Regex("\\n{3,}"), "\\n\\n").trim()
-    }
 
     private fun control(action: String) {
         val intent = Intent(this, PlaybackService::class.java).setAction(action)
