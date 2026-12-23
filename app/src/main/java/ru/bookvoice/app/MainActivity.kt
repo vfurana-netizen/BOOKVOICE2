@@ -11,6 +11,9 @@ import android.widget.Button
 import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
+import android.os.Handler
+import android.os.Looper
 import android.widget.TextView
 import android.widget.Toast
 import android.speech.tts.TextToSpeech
@@ -26,6 +29,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var currentView: TextView
     private lateinit var libraryGrid: GridLayout
     private lateinit var statusView: TextView
+    private lateinit var seekBar: SeekBar
+    private lateinit var elapsedView: TextView
+    private lateinit var remainingView: TextView
+    private val progressHandler = Handler(Looper.getMainLooper())
+    private var userSeeking = false
+    private val progressTick = object : Runnable { override fun run() { updatePlayerProgress(); progressHandler.postDelayed(this, 1000) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,100 +43,131 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun buildScreen() {
-        page = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(24), dp(20), dp(28))
-            setBackgroundColor(0xFF0B1016.toInt())
-        }
-        val scroll = ScrollView(this).apply { isFillViewport = true; addView(page) }
-        val brandRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        brandRow.addView(TextView(this).apply {
-            text = "BOOKVOICE"; textSize = 24f; letterSpacing = 0.12f
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
-            setTextColor(0xFFF4F0E8.toInt())
-        }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        brandRow.addView(TextView(this).apply {
-            text = "YOUR LIBRARY"; textSize = 9f; letterSpacing = 0.1f
-            setTextColor(0xFFE4C48F.toInt()); background = rounded(0xFF202B36.toInt(), dp(12))
-            setPadding(dp(10), dp(7), dp(10), dp(7))
-        })
-        page.addView(brandRow)
-        page.addView(TextView(this).apply {
-            text = "ТВОЯ БИБЛИОТЕКА. ТВОЙ ГОЛОС."
-            textSize = 10f; letterSpacing = 0.16f; setTextColor(0xFF8293A3.toInt())
-        }, margin(top = 4))
-
-        val nowCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(17), dp(15), dp(17), dp(15))
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF0B1016.toInt()) }
+        val player = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(14), dp(18), dp(14))
             background = rounded(0xFF17212B.toInt(), dp(18), 0xFF2B3946.toInt())
         }
-        nowCard.addView(TextView(this).apply {
-            text = "СЕЙЧАС В ПЛЕЕРЕ"; textSize = 9f; letterSpacing = 0.14f
-            setTextColor(0xFFE2C18A.toInt())
+        player.addView(TextView(this).apply {
+            text = "BOOKVOICE  ·  СЕЙЧАС ЧИТАЕМ"; textSize = 10f; letterSpacing = 0.12f; setTextColor(0xFFE2C18A.toInt())
         })
         currentView = TextView(this).apply {
             text = "Выберите книгу из библиотеки"; textSize = 16f; maxLines = 2
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-            setTextColor(0xFFF4F0E8.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0); setTextColor(0xFFF4F0E8.toInt())
         }
-        nowCard.addView(currentView, margin(top = 7))
-        page.addView(nowCard, margin(top = 22))
+        player.addView(currentView, margin(top = 5, bottom = 8))
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        controls.addView(playerButton("▶  Пуск") { control(PlaybackService.ACTION_PLAY) }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        controls.addView(playerButton("Ⅱ  Пауза") { control(PlaybackService.ACTION_PAUSE) }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(7) })
+        controls.addView(playerButton("■  Стоп") { control(PlaybackService.ACTION_STOP) }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(7) })
+        player.addView(controls)
+        seekBar = SeekBar(this).apply {
+            max = 1000
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onStartTrackingTouch(bar: SeekBar?) { userSeeking = true }
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) { }
+                override fun onStopTrackingTouch(bar: SeekBar?) {
+                    userSeeking = false
+                    val totalChunks = getCurrentChunkCount()
+                    if (totalChunks > 0) {
+                        val target = ((bar?.progress ?: 0) * totalChunks / 1000).coerceIn(0, totalChunks - 1)
+                        val intent = Intent(this@MainActivity, PlaybackService::class.java)
+                            .setAction(PlaybackService.ACTION_SEEK).putExtra(PlaybackService.EXTRA_SEEK_INDEX, target)
+                        try { if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent) }
+                        catch (_: Exception) { toast("Не удалось перемотать книгу") }
+                    }
+                }
+            })
+        }
+        player.addView(seekBar, margin(top = 3))
+        val timeRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        elapsedView = TextView(this).apply { text = "00:00"; textSize = 11f; setTextColor(0xFFB8C4CE.toInt()) }
+        remainingView = TextView(this).apply { text = "Осталось --:--  ·  Всего --:--"; textSize = 11f; setTextColor(0xFFB8C4CE.toInt()) }
+        timeRow.addView(elapsedView)
+        timeRow.addView(remainingView, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(12) })
+        player.addView(timeRow)
+        root.addView(player, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), dp(10), dp(12), dp(8)) })
 
+        page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(28)); setBackgroundColor(0xFF0B1016.toInt())
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(page) }
         val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         heading.addView(TextView(this).apply {
             text = "Моя библиотека"; textSize = 22f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-            setTextColor(0xFFF4F0E8.toInt())
-        }, LinearLayout.LayoutParams(0, -2, 1f))
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0); setTextColor(0xFFF4F0E8.toInt())
+        }, LinearLayout.LayoutParams(0, dp(42), 1f))
         countView = TextView(this).apply { textSize = 12f; setTextColor(0xFF9BAAB7.toInt()) }
         heading.addView(countView)
-        page.addView(heading, margin(top = 28, bottom = 12))
-
+        page.addView(heading)
         page.addView(Button(this).apply {
             text = "＋   Добавить книги"; textSize = 15f; isAllCaps = false
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-            setTextColor(0xFF111820.toInt()); background = rounded(0xFFE2C18A.toInt(), dp(15))
-            setOnClickListener { chooseBooks() }
-        }, LinearLayout.LayoutParams(-1, dp(54)))
-
+            setTextColor(0xFF111820.toInt()); background = rounded(0xFFE2C18A.toInt(), dp(15)); setOnClickListener { chooseBooks() }
+        }, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(8) })
         statusView = TextView(this).apply {
-            text = "Можно выбрать сразу несколько файлов: FB2, EPUB, TXT, PDF, DOCX, HTML, RTF"
+            text = "Выбирай сразу несколько книг: FB2, EPUB, TXT, PDF, DOCX, HTML, RTF"
             textSize = 11f; setTextColor(0xFF8999A8.toInt())
         }
         page.addView(statusView, margin(top = 9, bottom = 16))
         libraryGrid = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
         page.addView(libraryGrid, LinearLayout.LayoutParams(-1, -2))
-
-        page.addView(TextView(this).apply {
-            text = "УПРАВЛЕНИЕ ВОСПРОИЗВЕДЕНИЕМ"; textSize = 9f; letterSpacing = 0.14f
-            setTextColor(0xFFE2C18A.toInt())
-        }, margin(top = 26, bottom = 10))
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        controls.addView(playerButton("▶  Читать") { control(PlaybackService.ACTION_PLAY) },
-            LinearLayout.LayoutParams(0, dp(50), 1f))
-        controls.addView(playerButton("Ⅱ  Пауза") { control(PlaybackService.ACTION_PAUSE) },
-            LinearLayout.LayoutParams(0, dp(50), 1f).apply { leftMargin = dp(8) })
-        controls.addView(playerButton("■") { control(PlaybackService.ACTION_STOP) },
-            LinearLayout.LayoutParams(dp(54), dp(50)).apply { leftMargin = dp(8) })
-        page.addView(controls)
-        page.addView(playerButton("Выбрать движок озвучки") {
-            showEnginePicker()
-        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
-        page.addView(playerButton("Выбрать русский голос") {
-            showVoicePicker()
-        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-        page.addView(playerButton("Проверить русский голос") {
-            startVoiceTest()
-        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-        page.addView(playerButton("Настройки голосов Android") {
-            try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
-            catch (_: Exception) { toast("Открой настройки Android → Синтез речи") }
-        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        page.addView(playerButton("Настройки русского голоса") { showVoiceSettings() },
+            LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(18) })
         page.addView(TextView(this).apply {
             text = "ОФЛАЙН-ЧТЕНИЕ  ·  БЕЗ РЕКЛАМЫ"; textSize = 9f; letterSpacing = 0.12f
             gravity = Gravity.CENTER; setTextColor(0xFF637484.toInt())
-        }, margin(top = 26))
-        setContentView(scroll)
+        }, margin(top = 22))
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+        progressHandler.removeCallbacks(progressTick); progressHandler.post(progressTick)
+    }
+
+    private fun showVoiceSettings() {
+        val items = arrayOf("Выбрать движок озвучки", "Выбрать русский голос", "Проверить русский голос", "Настройки синтеза речи Android")
+        AlertDialog.Builder(this).setTitle("Голос и озвучка").setItems(items) { _, which ->
+            when (which) {
+                0 -> showEnginePicker()
+                1 -> showVoicePicker()
+                2 -> startVoiceTest()
+                3 -> try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
+                    catch (_: Exception) { toast("Открой настройки Android → Синтез речи") }
+            }
+        }.show()
+    }
+
+    private fun getCurrentTextLength(): Int = runCatching {
+        java.io.File(filesDir, "current_book.txt").takeIf { it.exists() }?.length()?.toInt() ?: 0
+    }.getOrDefault(0)
+
+    private fun getCurrentChunkCount(): Int {
+        val length = getCurrentTextLength()
+        val chunkSize = TextToSpeech.getMaxSpeechInputLength() - 100
+        return if (length <= 0) 0 else (length + chunkSize - 1) / chunkSize
+    }
+
+    private fun formatTime(seconds: Long): String {
+        val safe = seconds.coerceAtLeast(0)
+        val hours = safe / 3600
+        return if (hours > 0) String.format(Locale.getDefault(), "%d:%02d:%02d", hours, (safe % 3600) / 60, safe % 60)
+        else String.format(Locale.getDefault(), "%02d:%02d", safe / 60, safe % 60)
+    }
+
+    private fun updatePlayerProgress() {
+        if (!::seekBar.isInitialized || !::elapsedView.isInitialized) return
+        val length = getCurrentTextLength()
+        val chunks = getCurrentChunkCount()
+        if (length <= 0 || chunks <= 0) {
+            if (!userSeeking) seekBar.progress = 0
+            elapsedView.text = "00:00"; remainingView.text = "Осталось --:--  ·  Всего --:--"; return
+        }
+        val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+        val position = prefs.getInt(PlaybackService.KEY_POSITION, 0).coerceIn(0, chunks)
+        val totalSeconds = (length / 900.0 * 60.0).toLong().coerceAtLeast(1)
+        val elapsed = (totalSeconds * position / chunks).toLong()
+        if (!userSeeking) seekBar.progress = (position * 1000 / chunks).coerceIn(0, 1000)
+        elapsedView.text = formatTime(elapsed)
+        remainingView.text = "Осталось " + formatTime(totalSeconds - elapsed) + "  ·  Всего " + formatTime(totalSeconds)
     }
 
     private fun renderLibrary() {
@@ -388,7 +428,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         engine.setSpeechRate(1.0f)
         engine.setPitch(1.0f)
-        val sample = "Проверка русского голоса. BOOKVOICE готов читать книги на русском языке."
+        val sample = "Проверка русского голоса. Сейчас приложение читает текст на русском языке. Один, два, три. Проверка связи."
         val speakResult = engine.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "bookvoice_russian_test")
         val activeVoice = runCatching { engine.voice?.name ?: "системный голос" }.getOrDefault("неизвестен")
         statusView.text = if (speakResult == TextToSpeech.SUCCESS)
