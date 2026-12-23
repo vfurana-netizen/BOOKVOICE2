@@ -15,7 +15,7 @@ import java.nio.ByteBuffer
 import java.util.Locale
 import java.util.zip.ZipFile
 
-data class ImportedBook(val title: String, val text: String, val format: String)
+data class ImportedBook(val title: String, val text: String, val format: String, val author: String = "Автор не указан")
 
 object BookImporter {
     fun import(context: Context, displayName: String, input: InputStream): ImportedBook {
@@ -37,7 +37,28 @@ object BookImporter {
             val hint = if (ext == "pdf") " Возможно, PDF состоит из сканов без текстового слоя." else ""
             throw IllegalArgumentException("В документе не найден текст." + hint)
         }
-        return ImportedBook(displayName.substringBeforeLast('.', displayName), text, ext.uppercase(Locale.ROOT))
+        return ImportedBook(displayName.substringBeforeLast('.', displayName), text, ext.uppercase(Locale.ROOT), extractAuthor(ext, bytes))
+    }
+
+
+    private fun extractAuthor(ext: String, bytes: ByteArray): String {
+        val source = decodeText(bytes)
+        val patterns = when (ext) {
+            "fb2" -> listOf(
+                Regex("(?is)<first-name[^>]*>(.*?)</first-name>"),
+                Regex("(?is)<middle-name[^>]*>(.*?)</middle-name>"),
+                Regex("(?is)<last-name[^>]*>(.*?)</last-name>")
+            )
+            "epub" -> listOf(Regex("(?is)<(?:[\\w.-]+:)?creator\\b[^>]*>(.*?)</(?:[\\w.-]+:)?creator\\s*>"))
+            else -> emptyList()
+        }
+        val parts = patterns.mapNotNull { regex ->
+            regex.find(source)?.groupValues?.getOrNull(1)?.let {
+                Html.fromHtml(it.replace(Regex("<[^>]+>"), " "), Html.FROM_HTML_MODE_LEGACY)
+                    .toString().replace(Regex("\\s+"), " ").trim()
+            }?.takeIf { it.isNotBlank() }
+        }
+        return parts.joinToString(" ").ifBlank { "Автор не указан" }
     }
 
     private fun parser(bytes: ByteArray): XmlPullParser =
