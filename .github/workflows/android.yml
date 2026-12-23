@@ -1,5 +1,5 @@
 name: Android APK
-# BOOKVOICE 0.13.0 final progress fix build
+# BOOKVOICE 0.13.0 reader newline fix build
 
 on:
   push:
