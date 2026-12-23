@@ -31,6 +31,9 @@ class PlaybackService : Service() {
         const val PREFS = "bookvoice"
         const val KEY_POSITION = "position"
         const val KEY_PLAYING = "playing"
+        // Kept for compatibility with the legacy settings screen code.
+        const val KEY_TTS_ENGINE = "tts_engine_package"
+        const val KEY_TTS_VOICE = "tts_voice_name"
         private const val MODEL_ASSET_DIR = "tts-model"
         private const val MODEL_DIR_NAME = "tts-model"
         private const val CHUNK_LIMIT = 700
