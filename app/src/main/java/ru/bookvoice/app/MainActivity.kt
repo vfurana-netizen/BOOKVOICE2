@@ -161,6 +161,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (!userSeeking) seekBar.progress = 0
             elapsedView.text = "00:00"; remainingView.text = "Осталось --:--  ·  Всего --:--"; return
         }
+        val diagnostic = runCatching {
+            java.io.File(filesDir, "playback_diagnostic.txt").takeIf { it.exists() }?.readText(Charsets.UTF_8)
+        }.getOrNull()?.substringAfter(" | ", "")?.replace(" | ", " · ")
+        if (!diagnostic.isNullOrBlank()) statusView.text = "Состояние чтения: $diagnostic"
         val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
         val position = prefs.getInt(PlaybackService.KEY_POSITION, 0).coerceIn(0, chunks)
         val totalSeconds = (length / 900.0 * 60.0).toLong().coerceAtLeast(1)
