@@ -18,6 +18,7 @@ import java.util.Locale
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var voiceTestTts: TextToSpeech? = null
+    private var engineDiscoveryTts: TextToSpeech? = null
 
     private lateinit var page: LinearLayout
     private lateinit var countView: TextView
@@ -108,11 +109,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         controls.addView(playerButton("■") { control(PlaybackService.ACTION_STOP) },
             LinearLayout.LayoutParams(dp(54), dp(50)).apply { leftMargin = dp(8) })
         page.addView(controls)
-        page.addView(playerButton("Проверить русский голос") {
-            voiceTestTts?.shutdown()
-            voiceTestTts = TextToSpeech(this, this)
-            statusView.text = "Проверяем доступность русского голоса Android…"
+        page.addView(playerButton("Выбрать движок озвучки") {
+            showEnginePicker()
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        page.addView(playerButton("Проверить русский голос") {
+            startVoiceTest()
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         page.addView(playerButton("Настройки голосов Android") {
             try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
             catch (_: Exception) { toast("Открой настройки Android → Синтез речи") }
@@ -244,6 +246,62 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
 
+    private fun showEnginePicker() {
+        statusView.text = "Ищем установленные движки озвучки…"
+        engineDiscoveryTts?.shutdown()
+        engineDiscoveryTts = TextToSpeech(this, TextToSpeech.OnInitListener { status ->
+            runOnUiThread {
+                if (status != TextToSpeech.SUCCESS) {
+                    statusView.text = "Не удалось получить список движков озвучки."
+                    toast("Список TTS-движков недоступен")
+                    return@runOnUiThread
+                }
+                val engines = runCatching { engineDiscoveryTts?.engines.orEmpty() }
+                    .getOrDefault(emptyList())
+                val labels = mutableListOf("Системный движок по умолчанию")
+                labels.addAll(engines.map { it.label + " (" + it.name + ")" })
+                val saved = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+                    .getString(PlaybackService.KEY_TTS_ENGINE, "").orEmpty()
+                val selected = if (saved.isBlank()) 0 else
+                    (engines.indexOfFirst { it.name == saved } + 1).coerceAtLeast(0)
+                AlertDialog.Builder(this)
+                    .setTitle("Движок озвучки")
+                    .setSingleChoiceItems(labels.toTypedArray(), selected) { dialog, which ->
+                        val packageName = if (which == 0) "" else engines[which - 1].name
+                        getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE).edit()
+                            .putString(PlaybackService.KEY_TTS_ENGINE, packageName).apply()
+                        engineDiscoveryTts?.shutdown()
+                        engineDiscoveryTts = null
+                        voiceTestTts?.stop()
+                        voiceTestTts?.shutdown()
+                        startVoiceTest()
+                        statusView.text = if (packageName.isBlank())
+                            "Выбран системный движок. Проверь русский голос."
+                        else "Выбран движок: " + engines[which - 1].label
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton("Отмена") { _, _ ->
+                        engineDiscoveryTts?.shutdown()
+                        engineDiscoveryTts = null
+                    }
+                    .show()
+            }
+        })
+    }
+
+    private fun startVoiceTest() {
+        voiceTestTts?.stop()
+        voiceTestTts?.shutdown()
+        val selectedEngine = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+            .getString(PlaybackService.KEY_TTS_ENGINE, "").orEmpty()
+        voiceTestTts = if (selectedEngine.isBlank()) {
+            TextToSpeech(this, this)
+        } else {
+            TextToSpeech(this, this, selectedEngine)
+        }
+        statusView.text = "Проверяем русский голос выбранного движка…"
+    }
+
     override fun onInit(status: Int) {
         val engine = voiceTestTts ?: return
         if (status != TextToSpeech.SUCCESS) {
@@ -280,6 +338,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceTestTts?.stop()
         voiceTestTts?.shutdown()
         voiceTestTts = null
+        engineDiscoveryTts?.shutdown()
+        engineDiscoveryTts = null
         super.onDestroy()
     }
 
