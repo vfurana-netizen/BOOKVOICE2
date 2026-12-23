@@ -112,6 +112,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(playerButton("Выбрать движок озвучки") {
             showEnginePicker()
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        page.addView(playerButton("Выбрать русский голос") {
+            showVoicePicker()
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         page.addView(playerButton("Проверить русский голос") {
             startVoiceTest()
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
@@ -289,6 +292,56 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
     }
 
+    private fun showVoicePicker() {
+        statusView.text = "Загружаем русские голоса выбранного движка…"
+        engineDiscoveryTts?.shutdown()
+        val selectedEngine = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+            .getString(PlaybackService.KEY_TTS_ENGINE, "").orEmpty()
+        val listener = TextToSpeech.OnInitListener { status ->
+            runOnUiThread {
+                if (status != TextToSpeech.SUCCESS) {
+                    statusView.text = "Не удалось открыть список голосов."
+                    return@runOnUiThread
+                }
+                val voices = runCatching {
+                    engineDiscoveryTts?.voices.orEmpty()
+                        .filter { it.locale.language.equals("ru", true) }
+                        .sortedWith(compareBy<TextToSpeech.Voice> { it.isNetworkConnectionRequired }.thenBy { it.name })
+                }.getOrDefault(emptyList())
+                if (voices.isEmpty()) {
+                    statusView.text = "Этот движок не предоставляет русские голоса. Выбери другой движок или установи русский пакет."
+                    engineDiscoveryTts?.shutdown()
+                    engineDiscoveryTts = null
+                    toast("Русские голоса не найдены")
+                    return@runOnUiThread
+                }
+                val labels = voices.map {
+                    it.name + if (it.isNetworkConnectionRequired) " · онлайн" else " · офлайн"
+                }.toTypedArray()
+                val saved = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+                    .getString(PlaybackService.KEY_TTS_VOICE, "").orEmpty()
+                val selected = voices.indexOfFirst { it.name == saved }.coerceAtLeast(0)
+                AlertDialog.Builder(this)
+                    .setTitle("Русский голос")
+                    .setSingleChoiceItems(labels, selected) { dialog, which ->
+                        getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE).edit()
+                            .putString(PlaybackService.KEY_TTS_VOICE, voices[which].name).apply()
+                        engineDiscoveryTts?.shutdown()
+                        engineDiscoveryTts = null
+                        startVoiceTest()
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton("Отмена") { _, _ ->
+                        engineDiscoveryTts?.shutdown()
+                        engineDiscoveryTts = null
+                    }
+                    .show()
+            }
+        }
+        engineDiscoveryTts = if (selectedEngine.isBlank()) TextToSpeech(this, listener)
+            else TextToSpeech(this, listener, selectedEngine)
+    }
+
     private fun startVoiceTest() {
         voiceTestTts?.stop()
         voiceTestTts?.shutdown()
@@ -309,10 +362,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             toast("Ошибка запуска синтеза речи")
             return
         }
-        val russianVoice = runCatching {
+        val voicePrefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+        val savedVoice = voicePrefs.getString(PlaybackService.KEY_TTS_VOICE, "").orEmpty()
+        val russianVoices = runCatching {
             engine.voices?.filter { it.locale.language.equals("ru", true) }
-                ?.sortedBy { it.isNetworkConnectionRequired }?.firstOrNull()
-        }.getOrNull()
+                ?.sortedBy { it.isNetworkConnectionRequired }
+                .orEmpty()
+        }.getOrDefault(emptyList())
+        val russianVoice = russianVoices.firstOrNull { it.name == savedVoice }
+            ?: russianVoices.firstOrNull()
         val result = runCatching {
             if (russianVoice != null) {
                 engine.voice = russianVoice
