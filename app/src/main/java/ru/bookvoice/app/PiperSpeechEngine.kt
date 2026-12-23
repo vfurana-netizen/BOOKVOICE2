@@ -10,6 +10,7 @@ import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -27,8 +28,6 @@ class PiperSpeechEngine(private val context: Context) {
         const val IRINA = "ru_RU-mari-medium_epoch6399"
         private const val ESPEAK_URL =
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/espeak-ng-data.tar.bz2"
-        private const val TOKENS_URL =
-            "https://huggingface.co/csukuangfj/vits-piper-ru_RU-ruslan-medium/resolve/main/tokens.txt"
         private const val CUSTOM_ESPEAK_BASE =
             "https://raw.githubusercontent.com/mitrokun/espeak-ng-data/main/espeak-ng-data"
         private const val MODEL_BASE = "https://raw.githubusercontent.com/mitrokun/espeak-ng-data/main/voice"
@@ -60,6 +59,7 @@ class PiperSpeechEngine(private val context: Context) {
         val modelDir = File(root, voiceId).apply { mkdirs() }
         val onnx = File(modelDir, "$voiceId.onnx")
         val tokens = File(modelDir, "tokens.txt")
+        val modelConfig = File(modelDir, "$voiceId.onnx.json")
         val espeak = File(root, "espeak-ng-data")
 
         if (!espeak.exists()) {
@@ -79,8 +79,18 @@ class PiperSpeechEngine(private val context: Context) {
         stressDictionary?.close()
         stressDictionary = RussianStressDictionary.open(dictFile)
             ?: error("Не удалось открыть словарь русских ударений")
-        if (!tokens.exists()) download(TOKENS_URL, tokens)
         if (!onnx.exists()) download("$MODEL_BASE/$voiceId.onnx", onnx)
+        if (!modelConfig.exists()) download("$MODEL_BASE/$voiceId.onnx.json", modelConfig)
+        if (!tokens.exists()) {
+            val phonemeMap = JSONObject(modelConfig.readText(Charsets.UTF_8)).getJSONObject("phoneme_id_map")
+            val byId = sortedMapOf<Int, String>()
+            val keys = phonemeMap.keys()
+            while (keys.hasNext()) {
+                val symbol = keys.next()
+                byId[phonemeMap.getJSONArray(symbol).getInt(0)] = symbol
+            }
+            tokens.writeText(byId.entries.joinToString("\\n", postfix = "\\n") { (id, symbol) -> "$symbol $id" }, Charsets.UTF_8)
+        }
 
         val vits = OfflineTtsVitsModelConfig(
             model = onnx.absolutePath,
