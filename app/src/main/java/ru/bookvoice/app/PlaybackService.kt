@@ -87,8 +87,11 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
 
         val languageResult = try {
             if (russianVoice != null) {
-                engine.voice = russianVoice
-                engine.setLanguage(russianVoice.locale)
+                // setLanguage may replace the active voice in some Android TTS engines.
+                // Set the locale first, then explicitly restore the selected Russian voice.
+                val result = engine.setLanguage(russianVoice.locale)
+                if (result >= TextToSpeech.LANG_AVAILABLE) engine.voice = russianVoice
+                result
             } else {
                 engine.setLanguage(russian)
             }
