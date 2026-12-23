@@ -214,7 +214,7 @@ class MainActivity : Activity() {
                 if (flags != 0) runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
                 val stream = contentResolver.openInputStream(uri) ?: error("Не удалось открыть файл")
                 val imported = BookImporter.import(this, name, stream)
-                BookLibrary.add(this, imported.title, "Автор не указан", imported.format, imported.text)
+                BookLibrary.add(this, imported.title, imported.author, imported.format, imported.text)
                 importedCount++
             } catch (e: Exception) {
                 errors.add((uri.lastPathSegment ?: "Файл") + ": " + (e.localizedMessage ?: "ошибка импорта"))
