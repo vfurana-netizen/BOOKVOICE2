@@ -148,8 +148,11 @@ object BookImporter {
 
     private fun htmlToText(source: String): String {
         val clean = source.replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ")
-        return if (Build.VERSION.SDK_INT >= 24) Html.fromHtml(clean, Html.FROM_HTML_MODE_COMPACT).toString()
-        else @Suppress("DEPRECATION") Html.fromHtml(clean).toString()
+        return if (Build.VERSION.SDK_INT >= 24) {
+            Html.fromHtml(clean, Html.FROM_HTML_MODE_COMPACT).toString()
+        } else {
+            Html.fromHtml(clean).toString()
+        }
     }
 
     private fun decodeText(bytes: ByteArray): String {
@@ -163,7 +166,11 @@ object BookImporter {
     private fun normalizePath(path: String): String {
         val parts = mutableListOf<String>()
         path.replace('\\', '/').split('/').forEach {
-            when (it) { "", "." -> Unit; ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex); else -> parts.add(it) }
+            when (it) {
+                "", "." -> Unit
+                ".." -> { if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex) }
+                else -> parts.add(it)
+            }
         }
         return parts.joinToString("/")
     }
