@@ -113,14 +113,20 @@ class PlaybackService : Service() {
             try {
                 val modelDir = File(filesDir, MODEL_DIR_NAME)
                 val marker = File(modelDir, ".ready")
-                if (!marker.exists()) {
-                    modelDir.deleteRecursively()
-                    copyAssetFolder(MODEL_ASSET_DIR, modelDir)
-                    marker.writeText("sherpa-onnx-v1.13.8")
-                }
                 val model = File(modelDir, "ru_RU-ruslan-medium.onnx")
                 val tokens = File(modelDir, "tokens.txt")
                 val espeakData = File(modelDir, "espeak-ng-data")
+                val expectedMarker = "sherpa-onnx-v1.13.8"
+                val installedMarker = runCatching { marker.readText(Charsets.UTF_8) }.getOrNull()
+                val modelFilesReady = model.isFile && tokens.isFile && espeakData.isDirectory
+                if (installedMarker != expectedMarker || !modelFilesReady) {
+                    modelDir.deleteRecursively()
+                    copyAssetFolder(MODEL_ASSET_DIR, modelDir)
+                    check(model.isFile && tokens.isFile && espeakData.isDirectory) {
+                        "Не удалось скопировать файлы русской голосовой модели."
+                    }
+                    marker.writeText(expectedMarker, Charsets.UTF_8)
+                }
                 check(model.isFile && tokens.isFile && espeakData.isDirectory) {
                     "Не найдены файлы русской голосовой модели."
                 }
