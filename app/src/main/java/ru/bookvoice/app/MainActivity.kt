@@ -17,6 +17,7 @@ import android.os.Looper
 import android.widget.TextView
 import android.widget.Toast
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import java.util.Locale
 
@@ -428,7 +429,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         // Do not trust LANG_AVAILABLE alone: some OEM engines report Russian support
         // while leaving the active synthesis locale set to English or Chinese.
-        val verifiedLocale = runCatching { engine.language }.getOrNull()
+        val verifiedLocale = runCatching { engine.voice?.locale ?: engine.language }.getOrNull()
             ?: russianVoice?.locale
         if (verifiedLocale?.language?.equals("ru", ignoreCase = true) != true) {
             val actual = verifiedLocale?.toLanguageTag() ?: "не определён"
@@ -439,13 +440,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         engine.setSpeechRate(1.0f)
         engine.setPitch(1.0f)
         val sample = "Проверка русского голоса. Сейчас приложение читает текст на русском языке. Один, два, три. Проверка связи."
-        val speakResult = engine.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "bookvoice_russian_test")
         val activeVoice = runCatching { engine.voice?.name ?: "системный голос" }.getOrDefault("неизвестен")
-        val activeLocale = runCatching { engine.voice?.locale?.toLanguageTag() ?: "не определён" }.getOrDefault("неизвестен")
+        val activeLocale = runCatching { (engine.voice?.locale ?: engine.language).toLanguageTag() }.getOrDefault("неизвестен")
         val engineName = runCatching { engine.defaultEngine ?: "системный движок" }.getOrDefault("неизвестен")
-        statusView.text = if (speakResult == TextToSpeech.SUCCESS)
-            "Движок: $engineName · Голос: $activeVoice · Язык: $activeLocale"
-        else "Русский голос найден, но Android не начал воспроизведение."
+        val details = "Движок: $engineName · Голос: $activeVoice · Язык: $activeLocale"
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(id: String?) {
+                runOnUiThread { statusView.text = "Русский голос работает. $details" }
+            }
+            override fun onDone(id: String?) {
+                runOnUiThread { statusView.text = "Проверка завершена успешно. $details" }
+            }
+            override fun onError(id: String?) {
+                runOnUiThread { statusView.text = "Движок не смог озвучить русский текст. Проверь голос и его языковые данные. $details" }
+            }
+            override fun onError(id: String?, errorCode: Int) {
+                runOnUiThread { statusView.text = "Ошибка русского голоса: $errorCode. Проверь языковые данные TTS. $details" }
+            }
+        })
+        statusView.text = "Отправили русскую фразу на озвучивание… $details"
+        val speakResult = engine.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "bookvoice_russian_test")
+        if (speakResult != TextToSpeech.SUCCESS) {
+            statusView.text = "Android не принял команду озвучивания. $details"
+        }
     }
 
     override fun onDestroy() {
