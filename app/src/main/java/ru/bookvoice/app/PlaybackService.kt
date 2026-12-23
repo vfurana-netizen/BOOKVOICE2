@@ -32,21 +32,29 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
     private var paused = false
     private var pendingPlay = false
     private var currentUtteranceId: String? = null
+    private var engineStartError: String? = null
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
         val selectedEngine = getSharedPreferences(PREFS, MODE_PRIVATE)
             .getString(KEY_TTS_ENGINE, "").orEmpty()
-        tts = if (selectedEngine.isBlank()) TextToSpeech(this, this)
-        else runCatching { TextToSpeech(this, this, selectedEngine) }.getOrElse {
-            showSpeechError("Не удалось запустить выбранный движок озвучки. Выбери другой в BOOKVOICE.")
-            null
+        tts = if (selectedEngine.isBlank()) {
+            TextToSpeech(this, this)
+        } else {
+            runCatching { TextToSpeech(this, this, selectedEngine) }.getOrElse {
+                engineStartError = "Не удалось запустить выбранный движок озвучки. Выбери другой в BOOKVOICE."
+                null
+            }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIFICATION_ID, notification("Подготовка русского голоса"))
+        engineStartError?.let {
+            showSpeechError(it)
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
             ACTION_PAUSE -> pause()
             ACTION_STOP -> stopPlayback()
