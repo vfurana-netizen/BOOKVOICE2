@@ -219,6 +219,7 @@ class PlaybackService : Service() {
         mark("SPEAK_REQUEST", "chunk=$index length=${text.length}")
 
         worker.execute {
+            var track: AudioTrack? = null
             try {
                 val activeEngine = engine ?: error("Русская модель ещё не загружена")
                 val audio = activeEngine.generateWithConfig(
@@ -227,11 +228,13 @@ class PlaybackService : Service() {
                 )
                 if (token != playbackToken) return@execute
                 check(audio.samples.isNotEmpty()) { "Модель вернула пустой аудиофрагмент." }
+
                 val minBuffer = AudioTrack.getMinBufferSize(
                     audio.sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
                 )
-                check(minBuffer > 0) { "Android не смог подготовить аудиовыход." }
-                val track = AudioTrack.Builder()
+                check(minBuffer > 0) { "Android не смог подготовить аудиовыход: $minBuffer" }
+
+                val createdTrack = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -245,34 +248,41 @@ class PlaybackService : Service() {
                             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                             .build()
                     )
-                    .setBufferSizeInBytes(maxOf(minBuffer, 8192))
+                    .setBufferSizeInBytes(maxOf(minBuffer, 16384))
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .build()
-                audioTrack = track
-                track.play()
+                track = createdTrack
+                audioTrack = createdTrack
+                check(createdTrack.state == AudioTrack.STATE_INITIALIZED) {
+                    "Android не смог инициализировать аудиовыход."
+                }
+                createdTrack.play()
+
                 val pcm = ShortArray(audio.samples.size)
                 for (i in audio.samples.indices) {
                     val sample = (audio.samples[i].coerceIn(-1.0f, 1.0f) * 32767.0f).toInt()
                     pcm[i] = sample.toShort()
                 }
+
                 var offset = 0
                 while (offset < pcm.size && token == playbackToken) {
                     val count = minOf(4096, pcm.size - offset)
-                    val written = track.write(pcm, offset, count, AudioTrack.WRITE_BLOCKING)
+                    val written = createdTrack.write(pcm, offset, count, AudioTrack.WRITE_BLOCKING)
                     if (written < 0) error("Ошибка аудиовыхода: $written")
-                    if (written == 0) break
+                    if (written == 0) error("Аудиовыход перестал принимать данные.")
                     offset += written
                 }
                 check(offset == pcm.size || token != playbackToken) {
                     "Аудиовыход не принял весь фрагмент."
                 }
+
                 while (token == playbackToken &&
-                    track.playbackHeadPosition.toLong() < pcm.size.toLong()
+                    createdTrack.playbackHeadPosition.toLong() < pcm.size.toLong()
                 ) {
                     Thread.sleep(20)
                 }
+
                 if (token == playbackToken) {
-                    track.stop()
                     mainHandler.post {
                         if (token == playbackToken && !paused) {
                             index++
@@ -283,14 +293,20 @@ class PlaybackService : Service() {
                         }
                     }
                 }
-                runCatching { track.release() }
-                if (audioTrack === track) audioTrack = null
             } catch (e: Throwable) {
                 if (token == playbackToken) {
                     mainHandler.post {
                         mark("PLAYBACK_ERROR", "${e.javaClass.simpleName}: ${e.localizedMessage}")
                         showSpeechError("Ошибка русской озвучки: ${e.localizedMessage ?: e.javaClass.simpleName}")
                     }
+                }
+            } finally {
+                track?.let { finished ->
+                    runCatching {
+                        if (finished.playState == AudioTrack.PLAYSTATE_PLAYING) finished.stop()
+                    }
+                    runCatching { finished.release() }
+                    if (audioTrack === finished) audioTrack = null
                 }
             }
         }
