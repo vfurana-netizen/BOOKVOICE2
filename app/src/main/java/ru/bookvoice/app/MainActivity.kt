@@ -284,9 +284,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }.getOrDefault(0)
 
     private fun getCurrentChunkCount(): Int {
-        val length = getCurrentTextLength()
-        val chunkSize = 700
-        return if (length <= 0) 0 else (length + chunkSize - 1) / chunkSize
+        val text = runCatching {
+            java.io.File(filesDir, "current_book.txt").takeIf { it.exists() }?.readText(Charsets.UTF_8).orEmpty()
+        }.getOrDefault("")
+        return splitTextForDisplay(text, 700).size
     }
 
     private fun formatTime(seconds: Long): String {
@@ -402,6 +403,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .putBoolean(PlaybackService.KEY_PLAYING, false)
                 .apply()
             currentView.text = book.title
+            libraryScroll.visibility = android.view.View.GONE
             BookWidget.refresh(this)
             statusView.text = "Выбрана книга «" + book.title + "» • " + text.length + " символов"
             toast(if (savedPosition > 0) "Продолжение с сохранённого места" else "Книга готова к чтению")
