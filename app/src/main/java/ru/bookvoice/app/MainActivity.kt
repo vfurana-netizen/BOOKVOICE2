@@ -44,17 +44,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun buildScreen() {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF0B1016.toInt()) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF071B22.toInt()) }
         val player = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(14), dp(18), dp(14))
-            background = rounded(0xFF17212B.toInt(), dp(18), 0xFF2B3946.toInt())
+            background = gradient(intArrayOf(0xFF123B45.toInt(), 0xFF0D2B35.toInt()), dp(22), 0xFF34717A.toInt())
+            elevation = dp(9).toFloat()
         }
         player.addView(TextView(this).apply {
-            text = "BOOKVOICE  ·  СЕЙЧАС ЧИТАЕМ"; textSize = 10f; letterSpacing = 0.12f; setTextColor(0xFFE2C18A.toInt())
+            text = "BOOKVOICE  ·  СЕЙЧАС ЧИТАЕМ"; textSize = 10f; letterSpacing = 0.14f; setTextColor(0xFF78D9D0.toInt())
         })
         currentView = TextView(this).apply {
             text = "Выберите книгу из библиотеки"; textSize = 16f; maxLines = 2
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0); setTextColor(0xFFF4F0E8.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0); setTextColor(0xFFE7FAF8.toInt())
         }
         player.addView(currentView, margin(top = 5, bottom = 8))
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -82,33 +83,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         player.addView(seekBar, margin(top = 3))
         val timeRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        elapsedView = TextView(this).apply { text = "00:00"; textSize = 11f; setTextColor(0xFFB8C4CE.toInt()) }
-        remainingView = TextView(this).apply { text = "Осталось --:--  ·  Всего --:--"; textSize = 11f; setTextColor(0xFFB8C4CE.toInt()) }
+        elapsedView = TextView(this).apply { text = "00:00"; textSize = 11f; setTextColor(0xFFA4C7C8.toInt()) }
+        remainingView = TextView(this).apply { text = "Осталось --:--  ·  Всего --:--"; textSize = 11f; setTextColor(0xFFA4C7C8.toInt()) }
         timeRow.addView(elapsedView)
         timeRow.addView(remainingView, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(12) })
         player.addView(timeRow)
         root.addView(player, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), dp(10), dp(12), dp(8)) })
 
         page = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(28)); setBackgroundColor(0xFF0B1016.toInt())
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(28)); setBackgroundColor(0xFF071B22.toInt())
         }
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(page) }
         val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         heading.addView(TextView(this).apply {
             text = "Моя библиотека"; textSize = 22f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0); setTextColor(0xFFF4F0E8.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0); setTextColor(0xFFE7FAF8.toInt())
         }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        countView = TextView(this).apply { textSize = 12f; setTextColor(0xFF9BAAB7.toInt()) }
+        countView = TextView(this).apply { textSize = 12f; setTextColor(0xFF9FC3C5.toInt()) }
         heading.addView(countView)
         page.addView(heading)
-        page.addView(Button(this).apply {
-            text = "＋   Добавить книги"; textSize = 15f; isAllCaps = false
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-            setTextColor(0xFF111820.toInt()); background = rounded(0xFFE2C18A.toInt(), dp(15)); setOnClickListener { chooseBooks() }
+        page.addView(playerButton("＋   Добавить книги") { chooseBooks() }.apply {
+            textSize = 15f; setTextColor(0xFFE8FFFF.toInt())
+            background = gradient(intArrayOf(0xFF1D9A9A.toInt(), 0xFF116B79.toInt()), dp(16), 0xFF55D7CE.toInt())
+            elevation = dp(7).toFloat()
+            applyPressFeedback(this, dp(16))
         }, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(8) })
         statusView = TextView(this).apply {
             text = "Выбирай сразу несколько книг: FB2, EPUB, TXT, PDF, DOCX, HTML, RTF"
-            textSize = 11f; setTextColor(0xFF8999A8.toInt())
+            textSize = 11f; setTextColor(0xFF8FB4B8.toInt())
         }
         page.addView(statusView, margin(top = 9, bottom = 16))
         libraryGrid = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
@@ -182,9 +184,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (books.isEmpty()) {
             libraryGrid.addView(TextView(this).apply {
                 text = "Здесь пока пусто. Добавь сразу несколько книг, и они появятся на полках."
-                textSize = 14f; setTextColor(0xFF9BAAB7.toInt()); gravity = Gravity.CENTER
+                textSize = 14f; setTextColor(0xFF9FC3C5.toInt()); gravity = Gravity.CENTER
                 setPadding(dp(20), dp(30), dp(20), dp(30))
-                background = rounded(0xFF151E27.toInt(), dp(16))
+                background = gradient(intArrayOf(0xFF10323B.toInt(), 0xFF0B252E.toInt()), dp(18), 0xFF24515A.toInt())
+                elevation = dp(4).toFloat()
             }, GridLayout.LayoutParams().apply { width = resources.displayMetrics.widthPixels - dp(40); height = -2 })
             return
         }
@@ -193,8 +196,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(11), dp(11), dp(11), dp(13))
-                background = rounded(0xFF17212B.toInt(), dp(16), 0xFF263441.toInt())
+                background = gradient(intArrayOf(0xFF123943.toInt(), 0xFF0D2933.toInt()), dp(18), 0xFF28545D.toInt())
+                elevation = dp(5).toFloat()
                 isClickable = true; isFocusable = true
+                applyPressFeedback(this, dp(18))
                 setOnClickListener { selectBook(book) }
                 setOnLongClickListener {
                     AlertDialog.Builder(this@MainActivity)
@@ -209,7 +214,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             card.addView(TextView(this).apply {
                 text = monogram(book.title); textSize = 34f; gravity = Gravity.CENTER
                 typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
-                setTextColor(0xFFF0D7AA.toInt())
+                setTextColor(0xFF9CF0E5.toInt())
                 background = android.graphics.drawable.GradientDrawable(
                     android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
                     intArrayOf(coverColor(index), 0xFF172B3A.toInt())
@@ -219,16 +224,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 text = book.title; textSize = 14f; maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-                setTextColor(0xFFF4F0E8.toInt())
+                setTextColor(0xFFE7FAF8.toInt())
             }, margin(top = 10))
             card.addView(TextView(this).apply {
                 text = book.author; textSize = 11f; maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-                setTextColor(0xFF9BAAB7.toInt())
+                setTextColor(0xFF9FC3C5.toInt())
             }, margin(top = 4))
             card.addView(TextView(this).apply {
                 text = book.format; textSize = 9f; letterSpacing = 0.1f
-                setTextColor(0xFFE2C18A.toInt())
+                setTextColor(0xFF6ED4CA.toInt())
             }, margin(top = 7))
             libraryGrid.addView(card, GridLayout.LayoutParams().apply {
                 width = cardWidth; height = -2
@@ -501,8 +506,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     } catch (_: Exception) { null }
 
     private fun playerButton(label: String, action: () -> Unit) = Button(this).apply {
-        text = label; textSize = 12f; isAllCaps = false; setTextColor(0xFFE8EDF2.toInt())
-        background = rounded(0xFF202B36.toInt(), dp(13)); setOnClickListener { action() }
+        text = label; textSize = 12f; isAllCaps = false
+        typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        setTextColor(0xFFE5FFFF.toInt())
+        background = gradient(intArrayOf(0xFF205B66.toInt(), 0xFF123B46.toInt()), dp(14), 0xFF3D858A.toInt())
+        elevation = dp(6).toFloat()
+        applyPressFeedback(this, dp(14))
+        setOnClickListener { action() }
+    }
+
+    private fun gradient(colors: IntArray, radius: Int, stroke: Int? = null) =
+        android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, colors
+        ).apply {
+            cornerRadius = radius.toFloat()
+            if (stroke != null) setStroke(dp(1), stroke)
+        }
+
+    private fun applyPressFeedback(view: android.view.View, radius: Int) {
+        val mask = rounded(0xFFFFFFFF.toInt(), radius)
+        view.foreground = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x667CFFF0.toInt()),
+            null,
+            mask
+        )
+        view.isClickable = true
+        view.isFocusable = true
+        view.setOnTouchListener { target, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    target.animate().scaleX(0.97f).scaleY(0.97f).setDuration(85).start()
+                    target.elevation = dp(2).toFloat()
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    target.animate().scaleX(1f).scaleY(1f).setDuration(110).start()
+                    target.elevation = dp(6).toFloat()
+                }
+            }
+            false
+        }
     }
 
     private fun control(action: String) {
