@@ -129,10 +129,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showVoiceSettings() {
+        val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+        val saved = prefs.getFloat(PlaybackService.KEY_SPEED, 0.92f)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(4))
+        }
+        val value = TextView(this).apply {
+            text = "Скорость: " + String.format(Locale.getDefault(), "%.2f×", saved)
+            textSize = 16f
+            setTextColor(0xFFF4F0E8.toInt())
+        }
+        panel.addView(value)
+        val speed = SeekBar(this).apply {
+            max = 70
+            progress = ((saved - 0.65f) * 100f).toInt().coerceIn(0, 70)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val rate = 0.65f + progress / 100f
+                    value.text = "Скорость: " + String.format(Locale.getDefault(), "%.2f×", rate)
+                }
+                override fun onStopTrackingTouch(bar: SeekBar?) {}
+            })
+        }
+        panel.addView(speed)
+        panel.addView(TextView(this).apply {
+            text = "Паузы между фразами увеличены. Скорость применяется к следующему фрагменту."
+            textSize = 12f
+            setTextColor(0xFF9BAAB7.toInt())
+        })
         AlertDialog.Builder(this)
-            .setTitle("Русский голос BOOKVOICE")
-            .setMessage("Встроенный голос Piper · Руслан (среднее качество).\\n\\nОзвучка работает внутри приложения через sherpa-onnx, без системного китайского TTS и без интернета во время чтения.")
-            .setPositiveButton("Понятно", null)
+            .setTitle("Настройки воспроизведения")
+            .setView(panel)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val rate = 0.65f + speed.progress / 100f
+                prefs.edit().putFloat(PlaybackService.KEY_SPEED, rate).apply()
+                toast("Скорость сохранена")
+            }
+            .setNegativeButton("Отмена", null)
             .show()
     }
 
@@ -166,7 +201,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }.getOrNull()?.substringAfter(" | ", "")?.replace(" | ", " · ")
         if (!diagnostic.isNullOrBlank()) statusView.text = "Состояние чтения: $diagnostic"
         val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
-        val position = prefs.getInt(PlaybackService.KEY_POSITION, 0).coerceIn(0, chunks)
+        val bookId = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
+        val storedPosition = if (bookId.isNotBlank()) prefs.getInt("position_" + bookId, prefs.getInt(PlaybackService.KEY_POSITION, 0))
+            else prefs.getInt(PlaybackService.KEY_POSITION, 0)
+        val position = storedPosition.coerceIn(0, chunks)
         val totalSeconds = (length / 900.0 * 60.0).toLong().coerceAtLeast(1)
         val elapsed = (totalSeconds * position / chunks).toLong()
         if (!userSeeking) seekBar.progress = (position * 1000 / chunks).coerceIn(0, 1000)
@@ -239,16 +277,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun selectBook(book: LibraryBook) {
         try {
             val text = BookLibrary.loadText(this, book)
-            // Destroy the previous playback session so its cached chunks cannot continue the old book.
+            val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+            val previousBookId = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
+            if (previousBookId.isNotBlank()) {
+                val previousPosition = prefs.getInt(PlaybackService.KEY_POSITION, 0)
+                prefs.edit().putInt("position_" + previousBookId, previousPosition).apply()
+            }
             stopService(Intent(this, PlaybackService::class.java))
             openFileOutput("current_book.txt", MODE_PRIVATE).use { it.write(text.toByteArray(Charsets.UTF_8)) }
-            getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE).edit()
-                .putInt(PlaybackService.KEY_POSITION, 0)
-                .putBoolean(PlaybackService.KEY_PLAYING, false).apply()
+            val savedPosition = prefs.getInt("position_" + book.id, 0)
+            prefs.edit()
+                .putString(PlaybackService.KEY_BOOK_ID, book.id)
+                .putInt(PlaybackService.KEY_POSITION, savedPosition)
+                .putBoolean(PlaybackService.KEY_PLAYING, false)
+                .apply()
             currentView.text = book.title
             BookWidget.refresh(this)
             statusView.text = "Выбрана книга «" + book.title + "» • " + text.length + " символов"
-            toast("Книга готова к чтению")
+            toast(if (savedPosition > 0) "Продолжение с сохранённого места" else "Книга готова к чтению")
         } catch (e: Exception) { toast("Не удалось открыть книгу: " + e.localizedMessage) }
     }
 
