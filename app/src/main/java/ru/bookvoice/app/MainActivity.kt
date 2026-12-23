@@ -41,6 +41,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         buildScreen()
         renderLibrary()
+        val diagnostic = runCatching {
+            java.io.File(filesDir, "playback_diagnostic.txt").takeIf { it.exists() }?.readText()
+        }.getOrNull()
+        if (!diagnostic.isNullOrBlank()) statusView.text = "Последняя диагностика: $diagnostic"
     }
 
     private fun buildScreen() {
