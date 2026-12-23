@@ -367,9 +367,11 @@ class PlaybackService : Service() {
         audioTrack?.let { runCatching { it.pause(); it.flush(); it.release() } }
         audioTrack = null
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, false).apply()
-        updateNotification(message)
         updateWidget()
-        stopForeground(STOP_FOREGROUND_DETACH)
+        // The diagnostic file is read by MainActivity; do not leave a detached,
+        // permanently-ongoing foreground notification after playback has failed.
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     private fun notification(text: String): android.app.Notification =
