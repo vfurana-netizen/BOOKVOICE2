@@ -374,8 +374,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ?: russianVoices.firstOrNull()
         val result = runCatching {
             if (russianVoice != null) {
-                engine.voice = russianVoice
-                engine.setLanguage(russianVoice.locale)
+                // Some engines reset the selected voice when setLanguage is called.
+                val languageStatus = engine.setLanguage(russianVoice.locale)
+                if (languageStatus >= TextToSpeech.LANG_AVAILABLE) engine.voice = russianVoice
+                languageStatus
             } else engine.setLanguage(Locale("ru", "RU"))
         }.getOrElse { TextToSpeech.LANG_NOT_SUPPORTED }
         if (result < TextToSpeech.LANG_AVAILABLE) {
@@ -388,8 +390,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         engine.setPitch(1.0f)
         val sample = "Проверка русского голоса. BOOKVOICE готов читать книги на русском языке."
         val speakResult = engine.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "bookvoice_russian_test")
+        val activeVoice = runCatching { engine.voice?.name ?: "системный голос" }.getOrDefault("неизвестен")
         statusView.text = if (speakResult == TextToSpeech.SUCCESS)
-            "Русский голос доступен. Сейчас прозвучит проверочная фраза."
+            "Тест отправлен в движок. Голос: $activeVoice"
         else "Русский голос найден, но Android не начал воспроизведение."
     }
 
