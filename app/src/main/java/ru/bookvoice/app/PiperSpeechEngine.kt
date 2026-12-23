@@ -89,7 +89,7 @@ class PiperSpeechEngine(private val context: Context) {
                 val symbol = keys.next()
                 byId[phonemeMap.getJSONArray(symbol).getInt(0)] = symbol
             }
-            tokens.writeText(byId.entries.joinToString("\\n", postfix = "\\n") { (id, symbol) -> "$symbol $id" }, Charsets.UTF_8)
+            tokens.writeText(byId.entries.joinToString("\n", postfix = "\n") { (id, symbol) -> "$symbol $id" }, Charsets.UTF_8)
         }
 
         val vits = OfflineTtsVitsModelConfig(
