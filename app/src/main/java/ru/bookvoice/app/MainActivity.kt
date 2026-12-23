@@ -147,10 +147,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         java.io.File(filesDir, "current_book.txt").takeIf { it.exists() }?.readText()?.length ?: 0
     }.getOrDefault(0)
 
+    // Keep the progress/seek calculation identical to PlaybackService.splitText().
+    // The previous implementation used Android TTS' input limit, while Piper
+    // reads 350-character paragraph chunks. That made the seek bar jump to the
+    // wrong position in long books.
     private fun getCurrentChunkCount(): Int {
-        val length = getCurrentTextLength()
-        val chunkSize = TextToSpeech.getMaxSpeechInputLength() - 100
-        return if (length <= 0) 0 else (length + chunkSize - 1) / chunkSize
+        val text = runCatching {
+            java.io.File(filesDir, "current_book.txt").takeIf { it.exists() }?.readText()
+        }.getOrNull().orEmpty()
+        if (text.isBlank()) return 0
+        var count = 0
+        text.split(Regex("\\s*\\n+\\s*")).filter { it.isNotBlank() }.forEach { paragraph ->
+            var rest = paragraph.trim()
+            while (rest.length > 350) {
+                var cut = rest.lastIndexOf(' ', 350)
+                if (cut < 175) cut = 350
+                count++
+                rest = rest.substring(cut).trim()
+            }
+            if (rest.isNotBlank()) count++
+        }
+        return count
     }
 
     private fun formatTime(seconds: Long): String {
