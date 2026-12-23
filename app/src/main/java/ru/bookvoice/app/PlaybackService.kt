@@ -22,6 +22,7 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
         const val KEY_POSITION = "position"
         const val KEY_PLAYING = "playing"
         const val KEY_TTS_ENGINE = "tts_engine_package"
+        const val KEY_TTS_VOICE = "tts_voice_name"
     }
 
     private var tts: TextToSpeech? = null
@@ -73,12 +74,16 @@ class PlaybackService : Service(), TextToSpeech.OnInitListener {
         }
 
         val russian = Locale("ru", "RU")
-        val russianVoice = try {
+        val savedVoice = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getString(KEY_TTS_VOICE, "").orEmpty()
+        val russianVoices = try {
             engine.voices
                 ?.filter { it.locale.language.equals("ru", ignoreCase = true) }
                 ?.sortedBy { it.isNetworkConnectionRequired }
-                ?.firstOrNull()
-        } catch (_: Exception) { null }
+                .orEmpty()
+        } catch (_: Exception) { emptyList() }
+        val russianVoice = russianVoices.firstOrNull { it.name == savedVoice }
+            ?: russianVoices.firstOrNull()
 
         val languageResult = try {
             if (russianVoice != null) {
