@@ -62,26 +62,53 @@ class PiperSpeechEngine(private val context: Context) {
         val modelConfig = File(modelDir, "$voiceId.onnx.json")
         val espeak = File(root, "espeak-ng-data")
 
-        if (!espeak.exists()) {
+        // A directory left by an interrupted extraction is not proof that
+        // the native eSpeak data set is complete.
+        val espeakRequired = listOf("phontab", "phonindex", "phondata", "phondata-manifest")
+        if (!espeak.isDirectory || espeakRequired.any { !File(espeak, it).isFile || File(espeak, it).length() == 0L }) {
+            espeak.deleteRecursively()
             val archive = File(root, "espeak-ng-data.tar.bz2")
+            archive.delete()
             download(ESPEAK_URL, archive)
             extractEspeak(archive, root)
             archive.delete()
+            check(espeakRequired.all { File(espeak, it).isFile && File(espeak, it).length() > 0L }) {
+                "Данные eSpeak распаковались не полностью"
+            }
         }
         // Custom Russian rules add explicit stress support. These files must
         // be paired with models trained against this phoneme inventory.
         listOf("phondata", "phondata-manifest", "phonindex", "phontab", "ru_dict").forEach { name ->
             val target = File(espeak, name)
-            if (!target.exists() || target.length() == 0L) download("$CUSTOM_ESPEAK_BASE/$name", target)
+            if (!target.isFile || target.length() == 0L) {
+                target.delete()
+                download("$CUSTOM_ESPEAK_BASE/$name", target)
+                check(target.isFile && target.length() > 0L) { "Не загружен файл eSpeak: $name" }
+            }
         }
         val dictFile = File(root, "russian_accents_max8.sacc")
-        if (!dictFile.exists()) download(STRESS_DICT_URL, dictFile)
+        if (!dictFile.isFile || dictFile.length() == 0L) {
+            dictFile.delete()
+            download(STRESS_DICT_URL, dictFile)
+        }
+        check(dictFile.isFile && dictFile.length() > 0L) { "Словарь ударений не загружен" }
         stressDictionary?.close()
         stressDictionary = RussianStressDictionary.open(dictFile)
             ?: error("Не удалось открыть словарь русских ударений")
-        if (!onnx.exists()) download("$MODEL_BASE/$voiceId.onnx", onnx)
-        if (!modelConfig.exists()) download("$MODEL_BASE/$voiceId.onnx.json", modelConfig)
-        if (!tokens.exists()) {
+        if (!onnx.isFile || onnx.length() == 0L) {
+            onnx.delete()
+            download("$MODEL_BASE/$voiceId.onnx", onnx)
+        }
+        if (!modelConfig.isFile || modelConfig.length() == 0L) {
+            modelConfig.delete()
+            download("$MODEL_BASE/$voiceId.onnx.json", modelConfig)
+        }
+        check(onnx.isFile && onnx.length() > 1_000_000L) {
+            "Файл голосовой модели повреждён или загружен не полностью"
+        }
+        check(modelConfig.isFile && modelConfig.length() > 0L) { "Конфигурация голоса не загружена" }
+        // Rebuild tokens if the previous process left an empty/partial file.
+        if (!tokens.isFile || tokens.length() == 0L) {
             val phonemeMap = JSONObject(modelConfig.readText(Charsets.UTF_8)).getJSONObject("phoneme_id_map")
             val byId = sortedMapOf<Int, String>()
             val keys = phonemeMap.keys()
@@ -89,8 +116,10 @@ class PiperSpeechEngine(private val context: Context) {
                 val symbol = keys.next()
                 byId[phonemeMap.getJSONArray(symbol).getInt(0)] = symbol
             }
+            check(byId.isNotEmpty()) { "В конфигурации голоса отсутствует phoneme_id_map" }
             tokens.writeText(byId.entries.joinToString("\n", postfix = "\n") { (id, symbol) -> "$symbol $id" }, Charsets.UTF_8)
         }
+        check(tokens.isFile && tokens.length() > 0L) { "Не удалось подготовить tokens.txt" }
 
         val vits = OfflineTtsVitsModelConfig(
             model = onnx.absolutePath,
@@ -120,7 +149,9 @@ class PiperSpeechEngine(private val context: Context) {
                 error("Загрузка голосовой модели: HTTP ${connection.responseCode}")
             }
             val temp = File(destination.parentFile, destination.name + ".part")
+            temp.delete()
             connection.inputStream.use { input -> temp.outputStream().use { output -> input.copyTo(output) } }
+            check(temp.isFile && temp.length() > 0L) { "Загружен пустой файл: ${destination.name}" }
             if (!temp.renameTo(destination)) {
                 temp.copyTo(destination, overwrite = true)
                 temp.delete()
