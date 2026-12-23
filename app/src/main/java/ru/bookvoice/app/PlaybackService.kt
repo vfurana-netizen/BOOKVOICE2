@@ -241,7 +241,6 @@ class PlaybackService : Service() {
             return
         }
         val text = chunks[index]
-        chunkStartedAtMs = System.currentTimeMillis()
         chunkDurationMs = (text.length / 15.0 * 1000.0).toLong().coerceAtLeast(1000)
         val token = ++playbackToken
         paused = false
@@ -294,6 +293,8 @@ class PlaybackService : Service() {
                     "Android не смог инициализировать аудиовыход."
                 }
                 createdTrack.play()
+                chunkStartedAtMs = System.currentTimeMillis()
+                chunkDurationMs = (audio.samples.size.toDouble() / audio.sampleRate * 1000.0).toLong().coerceAtLeast(1000)
 
                 val pcm = ShortArray(audio.samples.size)
                 for (i in audio.samples.indices) {
