@@ -10,7 +10,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Bundle
-import android.content.pm.PackageManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
@@ -61,7 +60,6 @@ class PlaybackService : Service() {
     private var ruVoiceTts: TextToSpeech? = null
     @Volatile private var ruVoiceReady = false
     @Volatile private var ruVoiceInitializing = false
-    @Volatile private var ruVoiceUnavailable = false
     private var engine: OfflineTts? = null
     private var initializing = false
     @Volatile private var serviceDestroyed = false
@@ -224,7 +222,6 @@ class PlaybackService : Service() {
                 ruVoiceInitializing = false
                 val tts = ruVoiceTts
                 if (status != TextToSpeech.SUCCESS || tts == null) {
-                    ruVoiceUnavailable = true
                     showSpeechError("Не удалось запустить онлайн-движок озвучки Android.")
                     return@TextToSpeech
                 }
@@ -232,7 +229,6 @@ class PlaybackService : Service() {
                     .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
                 if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
                     languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    ruVoiceUnavailable = true
                     showSpeechError("В онлайн-движке нет русского языка. Установи русский голос в настройках TTS телефона.")
                     return@TextToSpeech
                 }
@@ -241,8 +237,7 @@ class PlaybackService : Service() {
                     .sortedWith(compareBy<android.speech.tts.Voice> { it.isDefault.not() }.thenBy { it.name })
                     .firstOrNull()
                 if (onlineVoice == null) {
-                    ruVoiceUnavailable = true
-                    showSpeechError("Онлайн-русский голос не найден. Нужен TTS-движок телефона с русским сетевым голосом.")
+                            showSpeechError("Онлайн-русский голос не найден. Нужен TTS-движок телефона с русским сетевым голосом.")
                     return@TextToSpeech
                 }
                 val voiceResult = runCatching { tts.voice = onlineVoice }.isSuccess
@@ -361,12 +356,12 @@ class PlaybackService : Service() {
     }
 
     private fun pauseAfterChunkMs(text: String): Long {
-        return when (text.trimEnd().lastOrNull()) {
+        return when (text.trimEnd().lastOrNull { it in charArrayOf('!', '?', '…', '.', ';', ':', ',', '،') }) {
             '!', '?' -> 850L
             '…' -> 1050L
             '.' -> 620L
             ';', ':' -> 430L
-            ',' , '،' -> 280L
+            ',', '،' -> 280L
             else -> 180L
         }
     }
