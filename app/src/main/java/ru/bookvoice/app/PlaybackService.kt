@@ -64,7 +64,7 @@ class PlaybackService : Service() {
     private var initializing = false
     @Volatile private var serviceDestroyed = false
     private var chunks: List<String> = emptyList()
-    private var chunkRanges: List<TextChunker.Chunk> = emptyList()
+    private var chunkRanges: List<SpeechChunker.Chunk> = emptyList()
     private var index = 0
     private var baseCharOffset = 0
     @Volatile private var chunkStartedAtMs = 0L
@@ -348,7 +348,7 @@ class PlaybackService : Service() {
     }
 
     private fun splitForTts(text: String, limit: Int): List<String> {
-        chunkRanges = TextChunker.split(text, limit, baseCharOffset)
+        chunkRanges = SpeechChunker.split(text, limit, baseCharOffset)
         return chunkRanges.map { it.text }
     }
 
