@@ -344,10 +344,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val pageStart = charForPage(selected)
             val local = (absoluteChar - pageStart).coerceIn(0, chunk.length)
             var start = local
-            while (start > 0 && chunk[start - 1] !in charArrayOf('.', '!', '?', '…', '\\n')) start--
+            while (start > 0 && chunk[start - 1] !in charArrayOf('.', '!', '?', '…', '\n')) start--
             while (start < chunk.length && chunk[start].isWhitespace()) start++
             var end = local
-            while (end < chunk.length && chunk[end] !in charArrayOf('.', '!', '?', '…', '\\n')) end++
+            while (end < chunk.length && chunk[end] !in charArrayOf('.', '!', '?', '…', '\n')) end++
             if (end < chunk.length) end++
             if (end <= start) return
             val range = start to end
