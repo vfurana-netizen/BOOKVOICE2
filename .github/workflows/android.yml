@@ -26,6 +26,9 @@ jobs:
       - name: Checkout BOOKVOICE
         uses: actions/checkout@v4
 
+      - name: Checkout BOOKVOICE
+        uses: actions/checkout@v4
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -114,7 +117,7 @@ jobs:
           arguments: assembleRelease --stacktrace
 
       - name: Upload debug APK
-        if: inputs.build_variant == 'debug'
+        if: inputs.build_variant == 'debug' || github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: BOOKVOICE-debug
