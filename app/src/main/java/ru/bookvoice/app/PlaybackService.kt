@@ -288,6 +288,7 @@ class PlaybackService : Service() {
             .getFloat(KEY_SPEED, 0.92f).coerceIn(0.65f, 1.35f)
         chunkDurationMs = (text.length / (15.0 * rate) * 1000.0).toLong().coerceAtLeast(1000)
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, true).apply()
+        updateWidget()
         startForeground(NOTIFICATION_ID, notification("Читает RuVoice · Silero"))
         mark("RUVOICE_SPEAK", "chunk=$index chars=0 rate=$rate")
         tts.setSpeechRate(rate)
@@ -384,6 +385,7 @@ class PlaybackService : Service() {
         paused = false
         pendingPlay = false
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, true).apply()
+        updateWidget()
         startForeground(NOTIFICATION_ID, notification("Читает встроенный русский голос"))
         mark("SPEAK_REQUEST", "chunk=$index length=${text.length}")
 
