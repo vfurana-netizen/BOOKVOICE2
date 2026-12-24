@@ -123,17 +123,40 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(0xFF9AA9BA.toInt())
         }, margin(bottom = 10))
 
-        val textPreview = runCatching {
-            java.io.File(filesDir, "current_book.txt").takeIf { it.exists() }?.readText(Charsets.UTF_8)
-                ?.trim()?.take(230)
-        }.getOrNull().orEmpty()
-        player.addView(TextView(this).apply {
-            text = textPreview.ifBlank { "Текст выбранной книги появится здесь. Открой библиотеку и выбери книгу." }
-            textSize = 16f
-            setLineSpacing(dp(4).toFloat(), 1.04f)
-            maxLines = 5
-            setTextColor(0xFFC5CFDA.toInt())
-        }, margin(bottom = 14))
+        val selectedBookId = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+            .getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
+        val selectedBook = BookLibrary.all(this).firstOrNull { it.id == selectedBookId }
+        val coverFrame = android.widget.FrameLayout(this).apply {
+            background = rounded(0xFF0D1521.toInt(), dp(18), 0xFF2A3748.toInt())
+            clipToOutline = true
+        }
+        val coverBitmap = selectedBook?.coverFile?.let { name ->
+            val file = java.io.File(filesDir, name)
+            if (file.isFile) runCatching {
+                android.graphics.BitmapFactory.decodeFile(file.absolutePath)
+            }.getOrNull() else null
+        }
+        if (coverBitmap != null) {
+            coverFrame.addView(android.widget.ImageView(this).apply {
+                setImageBitmap(coverBitmap)
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                contentDescription = "Обложка выбранной книги"
+            }, android.widget.FrameLayout.LayoutParams(-1, dp(224)))
+        } else {
+            coverFrame.addView(TextView(this).apply {
+                text = if (selectedBook != null) {
+                    monogram(selectedBook.title) + "\\n\\n" + selectedBook.title
+                } else "ОБЛОЖКА КНИГИ"
+                textSize = 21f
+                gravity = Gravity.CENTER
+                setPadding(dp(24), dp(18), dp(24), dp(18))
+                setTextColor(0xFFC5CFDA.toInt())
+                typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
+            }, android.widget.FrameLayout.LayoutParams(-1, dp(180)))
+        }
+        player.addView(coverFrame, LinearLayout.LayoutParams(-1, dp(224)).apply {
+            bottomMargin = dp(14)
+        })
 
         val seekPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         seekBar = SeekBar(this).apply {
@@ -513,7 +536,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val onlineChoice = android.widget.RadioButton(this).apply {
             id = android.view.View.generateViewId()
-            text = "Онлайн · русский голос TTS телефона"
+            text = "Онлайн · сетевой русский TTS телефона"
             textSize = 15f
             setTextColor(0xFFE7EDF5.toInt())
             isChecked = savedMode == PlaybackService.VOICE_MODE_ONLINE
@@ -523,7 +546,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         panel.addView(modeGroup)
 
         panel.addView(TextView(this).apply {
-            text = "Офлайн работает без сети. Онлайн использует установленный в телефоне TTS-движок и его русский сетевой голос. Для онлайн-режима нужен интернет и доступный русский голос в настройках Android."
+            text = "Офлайн: встроенный голос Piper, интернет не нужен. Онлайн: сетевой русский голос установленного TTS-движка. Если русского голоса нет, открой настройки TTS телефона и установи русский голос."
             textSize = 12f
             setLineSpacing(dp(3).toFloat(), 1.0f)
             setTextColor(0xFFAAB6C5.toInt())
@@ -548,6 +571,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
         }
         panel.addView(speed)
+        panel.addView(playerButton("Настроить голоса Android  ›") {
+            val settingsIntent = Intent("com.android.settings.TTS_SETTINGS")
+            try {
+                startActivity(settingsIntent)
+            } catch (_: Exception) {
+                try { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+                catch (_: Exception) { toast("Настройки TTS недоступны на этом устройстве") }
+            }
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         AlertDialog.Builder(this)
             .setTitle("Настройки голоса")
             .setView(panel)
