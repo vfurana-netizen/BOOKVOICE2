@@ -590,13 +590,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return pages.lastIndex.coerceAtMost(pageCount - 1)
     }
 
-    private fun formatTime(seconds: Long): String {
-        val safe = seconds.coerceAtLeast(0)
-        val hours = safe / 3600
-        return if (hours > 0) String.format(Locale.getDefault(), "%d:%02d:%02d", hours, (safe % 3600) / 60, safe % 60)
-        else String.format(Locale.getDefault(), "%02d:%02d", safe / 60, safe % 60)
-    }
-
     private fun updatePlayerProgress() {
         if (!::seekBar.isInitialized || !::elapsedView.isInitialized) return
         val length = getCurrentTextLength()
@@ -611,8 +604,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (!diagnostic.isNullOrBlank()) statusView.text = "Состояние чтения: $diagnostic"
         val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
         val bookId = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
-        val storedPosition = if (bookId.isNotBlank()) prefs.getInt("position_" + bookId, prefs.getInt(PlaybackService.KEY_POSITION, 0))
-            else prefs.getInt(PlaybackService.KEY_POSITION, 0)
         val charPosition = if (bookId.isNotBlank())
             prefs.getInt("position_chars_" + bookId, 0).coerceIn(0, length)
             else 0
