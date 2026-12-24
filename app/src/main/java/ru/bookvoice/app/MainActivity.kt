@@ -1124,16 +1124,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         topMargin = dp(top); bottomMargin = dp(bottom)
     }
     private fun rounded(color: Int, radius: Int, stroke: Int? = null) =
-        android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(
-                android.graphics.Color.argb(116, android.graphics.Color.red(color), android.graphics.Color.green(color), android.graphics.Color.blue(color)),
-                android.graphics.Color.argb(82, android.graphics.Color.red(color), android.graphics.Color.green(color), android.graphics.Color.blue(color)),
-                android.graphics.Color.argb(104, android.graphics.Color.red(color), android.graphics.Color.green(color), android.graphics.Color.blue(color))
-            )
-        ).apply {
-            cornerRadius = radius.toFloat()
-            setStroke(dp(1), stroke ?: 0x66D9E8FF)
-        }
+        GlassSurfaceDrawable(color, radius.toFloat(), stroke ?: 0x776F8AAE)
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 }
