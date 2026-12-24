@@ -87,7 +87,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "◈  BOOKVOICE"
             textSize = 23f
             letterSpacing = 0.04f
-            typeface = android.graphics.Typeface.create("sans-serif-black", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL)
             setTextColor(0xFFF2F5FA.toInt())
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(0, dp(50), 1f))
@@ -111,7 +111,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         currentView = TextView(this).apply {
             text = "Выберите книгу из библиотеки"
             textSize = 23f; maxLines = 2
-            typeface = android.graphics.Typeface.create("sans-serif-bold", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-bold", android.graphics.Typeface.NORMAL)
             setTextColor(0xFFF2F5FA.toInt())
         }
         player.addView(currentView, margin(top = 7, bottom = 4))
@@ -225,7 +225,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         heading.addView(TextView(this).apply {
             text = "Моя библиотека"; textSize = 24f
-            typeface = android.graphics.Typeface.create("sans-serif-bold", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-bold", android.graphics.Typeface.NORMAL)
             setTextColor(0xFFF2F5FA.toInt())
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
         countView = TextView(this).apply { textSize = 12f; setTextColor(0xFF9AA9BA.toInt()) }
@@ -322,7 +322,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val pageLabel = TextView(this).apply {
             textSize = 14f
             setTextColor(0xFFE2C18A.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         }
         topBar.addView(pageLabel, LinearLayout.LayoutParams(0, dp(48), 1f))
         topBar.addView(playerButton("Закрыть") { dialog.dismiss() }, LinearLayout.LayoutParams(dp(104), dp(42)))
@@ -684,7 +684,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             card.addView(TextView(this).apply {
                 text = book.title; textSize = 14f; maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
-                typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
                 setTextColor(0xFFE7EDF5.toInt())
             }, margin(top = 10))
             card.addView(TextView(this).apply {
@@ -1046,7 +1046,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         text = label
         textSize = if (primary) 16f else 13f
         isAllCaps = false
-        typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFFE7EDF5.toInt())
         background = if (primary) {
             android.graphics.drawable.GradientDrawable().apply {
