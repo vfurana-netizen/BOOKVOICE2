@@ -817,8 +817,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         uris.forEach { uri ->
             try {
                 val name = queryDisplayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Книга"
-                val flags = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
-                if (flags != 0) runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+                if ((data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
+                    runCatching {
+                        contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                    }
+                }
                 val stream = contentResolver.openInputStream(uri) ?: error("Не удалось открыть файл")
                 val imported = BookImporter.import(this, name, stream)
                 BookLibrary.add(this, imported.title, imported.author, imported.format, imported.text, imported.coverBytes)
