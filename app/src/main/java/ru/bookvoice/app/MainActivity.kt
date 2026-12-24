@@ -235,6 +235,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
         page.addView(playerButton("＋   Добавить книги") { chooseBooks() },
             LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(10) })
+        page.addView(playerButton("↗  Создать резервную копию") { createLibraryBackup() },
+            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        page.addView(playerButton("↙  Восстановить резервную копию") { restoreLibraryBackup() },
+            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
         libraryInfoView = TextView(this).apply {
             text = "FB2 · EPUB · TXT · PDF · DOCX · HTML · RTF"
             textSize = 11f; setTextColor(0xFF77777F.toInt())
@@ -713,6 +717,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } catch (e: Exception) { toast("Не удалось открыть книгу: " + e.localizedMessage) }
     }
 
+    private fun createLibraryBackup() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            putExtra(Intent.EXTRA_TITLE, "BOOKVOICE-backup.zip")
+        }
+        try { startActivityForResult(intent, 43) }
+        catch (e: Exception) { toast("Не удалось создать файл резервной копии: " + e.message) }
+    }
+
+    private fun restoreLibraryBackup() {
+        AlertDialog.Builder(this)
+            .setTitle("Восстановить библиотеку?")
+            .setMessage("Текущая библиотека и настройки BOOKVOICE будут заменены данными из резервной копии.")
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Продолжить") { _, _ ->
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/zip"
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                try { startActivityForResult(intent, 44) }
+                catch (e: Exception) { toast("Не удалось открыть резервную копию: " + e.message) }
+            }.show()
+    }
+
     private fun chooseBooks() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
@@ -726,7 +756,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Legacy result API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != 42 || resultCode != RESULT_OK || data == null) return
+        if (resultCode != RESULT_OK || data?.data == null) return
+        if (requestCode == 43) {
+            runCatching {
+                contentResolver.openOutputStream(data.data!!)?.use { LibraryBackup.export(this, it) }
+                    ?: error("Не удалось открыть файл для записи")
+            }.onSuccess { toast("Резервная копия BOOKVOICE создана") }
+                .onFailure { toast("Ошибка резервного копирования: " + (it.localizedMessage ?: "неизвестная ошибка")) }
+            return
+        }
+        if (requestCode == 44) {
+            runCatching {
+                contentResolver.openInputStream(data.data!!)?.use { LibraryBackup.restore(this, it) }
+                    ?: error("Не удалось открыть резервную копию")
+            }.onSuccess {
+                stopService(Intent(this, PlaybackService::class.java))
+                renderLibrary()
+                val title = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+                    .getString("current_book_title", null)
+                if (!title.isNullOrBlank()) currentView.text = title
+                libraryInfoView.text = "Библиотека восстановлена из резервной копии"
+                toast("Библиотека и настройки восстановлены")
+            }.onFailure {
+                AlertDialog.Builder(this).setTitle("Не удалось восстановить копию")
+                    .setMessage(it.localizedMessage ?: "Архив повреждён или имеет неподдерживаемый формат.")
+                    .setPositiveButton("Понятно", null).show()
+            }
+            return
+        }
+        if (requestCode != 42) return
         val uris = linkedSetOf<android.net.Uri>()
         data.clipData?.let { clip -> for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let { uris.add(it) } }
         data.data?.let { uris.add(it) }
