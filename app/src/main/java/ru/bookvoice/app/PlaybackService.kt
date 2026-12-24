@@ -234,15 +234,13 @@ class PlaybackService : Service() {
                 }
                 val onlineVoice = tts.voices.orEmpty()
                     .filter { it.locale.language.equals("ru", ignoreCase = true) && it.isNetworkConnectionRequired }
-                    .sortedWith(compareBy<android.speech.tts.Voice> { it.isDefault.not() }.thenBy { it.name })
-                    .firstOrNull()
+                    .maxByOrNull { it.quality }
                 if (onlineVoice == null) {
                             showSpeechError("Онлайн-русский голос не найден. Нужен TTS-движок телефона с русским сетевым голосом.")
                     return@TextToSpeech
                 }
                 val voiceResult = runCatching { tts.voice = onlineVoice }.isSuccess
                 if (!voiceResult) {
-                    ruVoiceUnavailable = true
                     showSpeechError("Не удалось выбрать онлайн-голос: ${onlineVoice.name}")
                     return@TextToSpeech
                 }
@@ -282,7 +280,6 @@ class PlaybackService : Service() {
             }, null)
         } catch (e: Throwable) {
             ruVoiceInitializing = false
-            ruVoiceUnavailable = true
             showSpeechError("Онлайн-озвучка недоступна: ${e.localizedMessage ?: e.javaClass.simpleName}")
         }
     }
