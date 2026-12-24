@@ -3,6 +3,15 @@ name: Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      build_variant:
+        description: APK type
+        required: true
+        type: choice
+        options:
+          - debug
+          - release
+        default: debug
 
 permissions:
   contents: read
@@ -19,6 +28,27 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Prepare persistent release signing key
+        if: inputs.build_variant == 'release'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.BOOKVOICE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.BOOKVOICE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BOOKVOICE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.BOOKVOICE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" || { echo "Missing BOOKVOICE_KEYSTORE_BASE64 secret"; exit 1; }
+          test -n "$KEYSTORE_PASSWORD" || { echo "Missing BOOKVOICE_KEYSTORE_PASSWORD secret"; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "Missing BOOKVOICE_KEY_ALIAS secret"; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "Missing BOOKVOICE_KEY_PASSWORD secret"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/bookvoice-release.jks"
+          test -s "$RUNNER_TEMP/bookvoice-release.jks"
+          echo "BOOKVOICE_KEYSTORE_PATH=$RUNNER_TEMP/bookvoice-release.jks" >> "$GITHUB_ENV"
+          echo "BOOKVOICE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "BOOKVOICE_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "BOOKVOICE_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
@@ -63,14 +93,31 @@ jobs:
           arguments: testDebugUnitTest lintDebug --stacktrace
 
       - name: Build debug APK
+        if: inputs.build_variant == 'debug'
         uses: gradle/gradle-build-action@v3
         with:
           gradle-version: "8.9"
           arguments: assembleDebug --stacktrace
 
-      - name: Upload APK
+      - name: Build signed release APK
+        if: inputs.build_variant == 'release'
+        uses: gradle/gradle-build-action@v3
+        with:
+          gradle-version: "8.9"
+          arguments: assembleRelease --stacktrace
+
+      - name: Upload debug APK
+        if: inputs.build_variant == 'debug'
         uses: actions/upload-artifact@v4
         with:
           name: BOOKVOICE-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload signed release APK
+        if: inputs.build_variant == 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BOOKVOICE-release-signed
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
