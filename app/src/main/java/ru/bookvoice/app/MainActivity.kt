@@ -633,15 +633,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     true
                 }
             }
-            card.addView(TextView(this).apply {
-                text = monogram(book.title); textSize = 34f; gravity = Gravity.CENTER
-                typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
-                setTextColor(0xFFF0D7AA.toInt())
-                background = android.graphics.drawable.GradientDrawable(
-                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(coverColor(index), 0xFF172B3A.toInt())
-                ).apply { cornerRadius = dp(11).toFloat() }
-            }, LinearLayout.LayoutParams(-1, dp(132)))
+            val coverPath = book.coverFile?.let { java.io.File(filesDir, it) }
+            val coverBitmap = coverPath?.takeIf { it.exists() }?.let {
+                runCatching { android.graphics.BitmapFactory.decodeFile(it.absolutePath) }.getOrNull()
+            }
+            if (coverBitmap != null) {
+                card.addView(android.widget.ImageView(this).apply {
+                    setImageBitmap(coverBitmap)
+                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                    background = rounded(coverColor(index), dp(11))
+                    clipToOutline = true
+                }, LinearLayout.LayoutParams(-1, dp(168)))
+            } else {
+                card.addView(TextView(this).apply {
+                    text = monogram(book.title); textSize = 34f; gravity = Gravity.CENTER
+                    typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
+                    setTextColor(0xFFF0D7AA.toInt())
+                    background = android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(coverColor(index), 0xFF172B3A.toInt())
+                    ).apply { cornerRadius = dp(11).toFloat() }
+                }, LinearLayout.LayoutParams(-1, dp(168)))
+            }
             card.addView(TextView(this).apply {
                 text = book.title; textSize = 14f; maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
@@ -722,7 +735,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (flags != 0) runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
                 val stream = contentResolver.openInputStream(uri) ?: error("Не удалось открыть файл")
                 val imported = BookImporter.import(this, name, stream)
-                BookLibrary.add(this, imported.title, imported.author, imported.format, imported.text)
+                BookLibrary.add(this, imported.title, imported.author, imported.format, imported.text, imported.coverBytes)
                 importedCount++
             } catch (e: Exception) {
                 errors.add((uri.lastPathSegment ?: "Файл") + ": " + (e.localizedMessage ?: "ошибка импорта"))
