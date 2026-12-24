@@ -122,7 +122,7 @@ object LibraryBackup {
                 val book = libraryIndex.optJSONObject(i) ?: error("Повреждена запись книги в библиотеке")
                 val textName = book.optString("textFile")
                 val coverName = book.optString("coverFile")
-                if (!textName.matches(Regex("book_[0-9a-fA-F-]+\\\\.txt")) || !File(staged, textName).isFile) {
+                if (!textName.matches(Regex("book_[0-9a-fA-F-]+\\.txt")) || !File(staged, textName).isFile) {
                     error("В копии отсутствует текст книги: $textName")
                 }
                 if (coverName.isNotBlank() && (!isUserDataFile(coverName) || !File(staged, coverName).isFile)) {
