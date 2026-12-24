@@ -296,10 +296,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
         val bookId = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
         fun pageForChar(charPos: Int): Int {
-            var offset = 0
-            displayChunks.forEachIndexed { i, chunk ->
-                if (charPos <= offset + chunk.length) return i
-                offset += chunk.length + 1
+            var searchFrom = 0
+            displayChunks.forEachIndexed { page, chunk ->
+                val found = fullText.indexOf(chunk, searchFrom)
+                if (found < 0 || charPos < found + chunk.length) return page
+                searchFrom = found + chunk.length
             }
             return displayChunks.lastIndex
         }
