@@ -17,7 +17,7 @@ import java.util.zip.ZipOutputStream
  */
 object LibraryBackup {
     private const val LIBRARY_PREFS = "bookvoice_library"
-    private const val PLAYBACK_PREFS = "bookvoice_playback"
+    private const val PLAYBACK_PREFS = "bookvoice"
     private const val MANIFEST = "backup.json"
     private const val DATA_DIR = "data/"
 
