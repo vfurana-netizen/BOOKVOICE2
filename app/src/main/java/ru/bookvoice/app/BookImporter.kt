@@ -15,7 +15,7 @@ import java.nio.ByteBuffer
 import java.util.Locale
 import java.util.zip.ZipFile
 
-data class ImportedBook(val title: String, val text: String, val format: String, val author: String = "Автор не указан")
+data class ImportedBook(val title: String, val text: String, val format: String, val author: String = "Автор не указан", val coverBytes: ByteArray? = null)
 
 object BookImporter {
     fun import(context: Context, displayName: String, input: InputStream): ImportedBook {
@@ -37,9 +37,71 @@ object BookImporter {
             val hint = if (ext == "pdf") " Возможно, PDF состоит из сканов без текстового слоя." else ""
             throw IllegalArgumentException("В документе не найден текст." + hint)
         }
-        return ImportedBook(displayName.substringBeforeLast('.', displayName), text, ext.uppercase(Locale.ROOT), extractAuthor(ext, bytes))
+        return ImportedBook(displayName.substringBeforeLast('.', displayName), text, ext.uppercase(Locale.ROOT), extractAuthor(ext, bytes), extractCover(context, ext, bytes))
     }
 
+
+    private fun extractCover(context: Context, ext: String, bytes: ByteArray): ByteArray? = runCatching {
+        when (ext) {
+            "fb2" -> {
+                val source = decodeText(bytes)
+                val coverId = Regex("(?is)<coverpage[^>]*>.*?<image[^>]+(?:href|l:href)=[\\"']#([^\\"']+)").find(source)?.groupValues?.get(1)
+                val binary = if (coverId != null) {
+                    Regex("(?is)<binary[^>]*\\\\bid=[\\"']" + Regex.escape(coverId) + "[\\"'][^>]*>(.*?)</binary>").find(source)?.groupValues?.get(1)
+                } else null
+                binary?.let { android.util.Base64.decode(it.filterNot { ch -> ch.isWhitespace() }, android.util.Base64.DEFAULT) }
+            }
+            "epub" -> {
+                val file = File.createTempFile("bookvoice-cover-", ".epub", context.cacheDir)
+                try {
+                    file.writeBytes(bytes)
+                    ZipFile(file).use { zip ->
+                        val container = zip.getEntry("META-INF/container.xml") ?: return@use null
+                        val cp = parser(zip.getInputStream(container).use { it.readBytes() })
+                        var opf: String? = null
+                        var event = cp.eventType
+                        while (event != XmlPullParser.END_DOCUMENT) {
+                            if (event == XmlPullParser.START_TAG && cp.name.substringAfter(':') == "rootfile") {
+                                opf = cp.getAttributeValue(null, "full-path")
+                                if (!opf.isNullOrBlank()) break
+                            }
+                            event = cp.next()
+                        }
+                        val opfPath = opf ?: return@use null
+                        val base = opfPath.substringBeforeLast('/', "")
+                        val opfEntry = zip.getEntry(opfPath) ?: return@use null
+                        val p = parser(zip.getInputStream(opfEntry).use { it.readBytes() })
+                        val items = mutableMapOf<String, String>()
+                        var coverId: String? = null
+                        event = p.eventType
+                        while (event != XmlPullParser.END_DOCUMENT) {
+                            if (event == XmlPullParser.START_TAG) {
+                                when (p.name.substringAfter(':')) {
+                                    "item" -> {
+                                        val id = p.getAttributeValue(null, "id")
+                                        val href = p.getAttributeValue(null, "href")
+                                        val props = p.getAttributeValue(null, "properties").orEmpty()
+                                        if (!id.isNullOrBlank() && !href.isNullOrBlank()) {
+                                            items[id] = href
+                                            if (props.split(' ').contains("cover-image")) coverId = id
+                                        }
+                                    }
+                                    "meta" -> if (p.getAttributeValue(null, "name") == "cover") {
+                                        coverId = p.getAttributeValue(null, "content")
+                                    }
+                                }
+                            }
+                            event = p.next()
+                        }
+                        val href = coverId?.let { items[it] } ?: return@use null
+                        val coverPath = normalizePath(if (base.isBlank()) href else "$base/$href")
+                        zip.getEntry(coverPath)?.let { zip.getInputStream(it).use { stream -> stream.readBytes() } }
+                    }
+                } finally { file.delete() }
+            }
+            else -> null
+        }
+    }.getOrNull()
 
     private fun extractAuthor(ext: String, bytes: ByteArray): String {
         val source = decodeText(bytes)
