@@ -22,21 +22,12 @@ internal object TextChunker {
             val hardEnd = (cursor + limit).coerceAtMost(source.length)
             var boundary = -1
 
-            // Never combine two complete sentences into one speech request.
+            // End each speech phrase at the first punctuation mark so commas,
+            // sentence endings and paragraph breaks all receive an audible pause.
             for (i in cursor until hardEnd) {
-                if (sentenceMarks.any { it == source[i] }) {
+                if (sentenceMarks.any { it == source[i] } || pauseMarks.any { it == source[i] }) {
                     boundary = i + 1
                     break
-                }
-            }
-
-            // For long sentences, split at the last comma/semicolon/colon available.
-            if (boundary < 0 && hardEnd < source.length) {
-                for (i in hardEnd - 1 downTo cursor) {
-                    if (pauseMarks.any { it == source[i] }) {
-                        boundary = i + 1
-                        break
-                    }
                 }
             }
 
