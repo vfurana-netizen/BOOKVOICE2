@@ -65,7 +65,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun buildScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFFF5F5F7.toInt())
+            setBackgroundColor(0xFF0B111B.toInt())
         }
         val mainContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -88,7 +88,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 23f
             letterSpacing = 0.04f
             typeface = android.graphics.Typeface.create("sans-serif-black", 0)
-            setTextColor(0xFF17171A.toInt())
+            setTextColor(0xFFF2F5FA.toInt())
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(0, dp(50), 1f))
         header.addView(playerButton("⚙") { showVoiceSettings() }, LinearLayout.LayoutParams(dp(48), dp(46)))
@@ -100,25 +100,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val player = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = rounded(0xFFFFFFFF.toInt(), dp(26), 0xFFE7E7EB.toInt())
+            background = rounded(0xFF151F2C.toInt(), dp(26), 0xFF2A3748.toInt())
             elevation = dp(2).toFloat()
         }
         player.addView(TextView(this).apply {
             text = "СЕЙЧАС ЧИТАЕМ"
             textSize = 10f; letterSpacing = 0.18f
-            setTextColor(0xFF77777F.toInt())
+            setTextColor(0xFF9AA9BA.toInt())
         })
         currentView = TextView(this).apply {
             text = "Выберите книгу из библиотеки"
             textSize = 23f; maxLines = 2
             typeface = android.graphics.Typeface.create("sans-serif-bold", 0)
-            setTextColor(0xFF17171A.toInt())
+            setTextColor(0xFFF2F5FA.toInt())
         }
         player.addView(currentView, margin(top = 7, bottom = 4))
         player.addView(TextView(this).apply {
             text = "ТЕКСТ И ВОСПРОИЗВЕДЕНИЕ  ·  BOOKVOICE"
             textSize = 10f; letterSpacing = 0.12f
-            setTextColor(0xFF77777F.toInt())
+            setTextColor(0xFF9AA9BA.toInt())
         }, margin(bottom = 10))
 
         val textPreview = runCatching {
@@ -130,7 +130,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 16f
             setLineSpacing(dp(4).toFloat(), 1.04f)
             maxLines = 5
-            setTextColor(0xFF45454B.toInt())
+            setTextColor(0xFFC5CFDA.toInt())
         }, margin(bottom = 14))
 
         val seekPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -160,8 +160,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         seekPanel.addView(seekBar)
         val timeRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        elapsedView = TextView(this).apply { text = "00:00"; textSize = 12f; setTextColor(0xFF55555B.toInt()) }
-        remainingView = TextView(this).apply { text = "Осталось --:-- · Всего --:--"; textSize = 11f; setTextColor(0xFF77777F.toInt()); gravity = Gravity.END }
+        elapsedView = TextView(this).apply { text = "00:00"; textSize = 12f; setTextColor(0xFFAAB6C5.toInt()) }
+        remainingView = TextView(this).apply { text = "Осталось --:-- · Всего --:--"; textSize = 11f; setTextColor(0xFF9AA9BA.toInt()); gravity = Gravity.END }
         timeRow.addView(elapsedView)
         timeRow.addView(remainingView, LinearLayout.LayoutParams(0, -2, 1f))
         seekPanel.addView(timeRow)
@@ -195,22 +195,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val voicePanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(13), dp(14), dp(13))
-            background = rounded(0xFFFFFFFF.toInt(), dp(22), 0xFFE7E7EB.toInt())
+            background = rounded(0xFF151F2C.toInt(), dp(22), 0xFF2A3748.toInt())
         }
         voicePanel.addView(TextView(this).apply {
             text = "ГОЛОС И ДВИЖОК"
-            textSize = 10f; letterSpacing = 0.14f; setTextColor(0xFF77777F.toInt())
+            textSize = 10f; letterSpacing = 0.14f; setTextColor(0xFF9AA9BA.toInt())
         })
         voicePanel.addView(playerButton("Настроить RuVoice / Silero и скорость  ›") { showVoiceSettings() },
             LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(7) })
         voicePanel.addView(TextView(this).apply {
             text = "Piper · резервный офлайн-движок"
-            textSize = 12f; setTextColor(0xFF77777F.toInt())
+            textSize = 12f; setTextColor(0xFF9AA9BA.toInt())
         }, margin(top = 5))
         mainContent.addView(voicePanel)
         statusView = TextView(this).apply {
             text = "Готово к чтению"
-            textSize = 11f; setTextColor(0xFF85858D.toInt())
+            textSize = 11f; setTextColor(0xFF8292A6.toInt())
             setPadding(dp(4), dp(10), dp(4), dp(4))
         }
         mainContent.addView(statusView)
@@ -219,16 +219,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(28))
-            setBackgroundColor(0xFFF5F5F7.toInt())
+            setBackgroundColor(0xFF0B111B.toInt())
         }
         libraryScroll = ScrollView(this).apply { isFillViewport = true; addView(page); visibility = android.view.View.GONE }
         val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         heading.addView(TextView(this).apply {
             text = "Моя библиотека"; textSize = 24f
             typeface = android.graphics.Typeface.create("sans-serif-bold", 0)
-            setTextColor(0xFF17171A.toInt())
+            setTextColor(0xFFF2F5FA.toInt())
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        countView = TextView(this).apply { textSize = 12f; setTextColor(0xFF77777F.toInt()) }
+        countView = TextView(this).apply { textSize = 12f; setTextColor(0xFF9AA9BA.toInt()) }
         heading.addView(countView)
         page.addView(heading)
         page.addView(playerButton("←  На главную") {
@@ -243,7 +243,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
         libraryInfoView = TextView(this).apply {
             text = "FB2 · EPUB · TXT · PDF · DOCX · HTML · RTF"
-            textSize = 11f; setTextColor(0xFF77777F.toInt())
+            textSize = 11f; setTextColor(0xFF9AA9BA.toInt())
         }
         page.addView(libraryInfoView, margin(top = 10, bottom = 16))
         libraryGrid = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
@@ -251,13 +251,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(TextView(this).apply {
             text = "BOOKVOICE  ·  ОФЛАЙН-ЧТЕНИЕ"
             textSize = 9f; letterSpacing = 0.16f; gravity = Gravity.CENTER
-            setTextColor(0xFF85858D.toInt())
+            setTextColor(0xFF8292A6.toInt())
         }, margin(top = 22))
         root.addView(libraryScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         // Apply system-bar insets ourselves so content never sits beneath the status/navigation bars.
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = 0xFFF5F5F7.toInt()
-        window.navigationBarColor = 0xFFF5F5F7.toInt()
+        window.statusBarColor = 0xFF0B111B.toInt()
+        window.navigationBarColor = 0xFF0B111B.toInt()
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
             view.setPadding(0, bars.top, 0, bars.bottom)
@@ -315,7 +315,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(14))
-            setBackgroundColor(0xFFF8F8FA.toInt())
+            setBackgroundColor(0xFF101824.toInt())
         }
         lateinit var dialog: android.app.Dialog
         val topBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -329,7 +329,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         
         val pageText = TextView(this).apply {
             textSize = 20f
-            setTextColor(0xFF202024.toInt())
+            setTextColor(0xFFE7EDF5.toInt())
             setLineSpacing(dp(7).toFloat(), 1.08f)
             setPadding(dp(2), dp(8), dp(2), dp(20))
             textIsSelectable = false
@@ -500,7 +500,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val value = TextView(this).apply {
             text = "Скорость: " + String.format(Locale.getDefault(), "%.2f×", saved)
             textSize = 16f
-            setTextColor(0xFF202024.toInt())
+            setTextColor(0xFFE7EDF5.toInt())
         }
         panel.addView(value)
 
@@ -517,7 +517,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else
                 "Для выразительного офлайн-чтения установи RuVoice TTS. Полная версия около 244 МБ, API-ключ и интернет для чтения не нужны."
             textSize = 12f
-            setTextColor(0xFF9BAAB7.toInt())
+            setTextColor(0xFFAAB6C5.toInt())
         }, margin(top = 10, bottom = 6))
         panel.addView(playerButton(
             if (ruVoiceInstalled) "Настроить голоса RuVoice" else "Установить RuVoice · Silero"
@@ -551,7 +551,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         panel.addView(TextView(this).apply {
             text = "Паузы между фразами увеличены. Скорость применяется к следующему фрагменту."
             textSize = 12f
-            setTextColor(0xFF9BAAB7.toInt())
+            setTextColor(0xFFAAB6C5.toInt())
         })
         AlertDialog.Builder(this)
             .setTitle("Настройки воспроизведения")
@@ -635,9 +635,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (books.isEmpty()) {
             libraryGrid.addView(TextView(this).apply {
                 text = "Здесь пока пусто. Добавь сразу несколько книг, и они появятся на полках."
-                textSize = 14f; setTextColor(0xFF9BAAB7.toInt()); gravity = Gravity.CENTER
+                textSize = 14f; setTextColor(0xFFAAB6C5.toInt()); gravity = Gravity.CENTER
                 setPadding(dp(20), dp(30), dp(20), dp(30))
-                background = rounded(0xFFFFFFFF.toInt(), dp(20), 0xFFE7E7EB.toInt())
+                background = rounded(0xFF151F2C.toInt(), dp(20), 0xFF2A3748.toInt())
             }, GridLayout.LayoutParams().apply { width = resources.displayMetrics.widthPixels - dp(40); height = -2 })
             return
         }
@@ -646,7 +646,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(11), dp(11), dp(11), dp(13))
-                background = rounded(0xFFFFFFFF.toInt(), dp(20), 0xFFE7E7EB.toInt())
+                background = rounded(0xFF151F2C.toInt(), dp(20), 0xFF2A3748.toInt())
                 isClickable = true; isFocusable = true
                 setOnClickListener { selectBook(book) }
                 setOnLongClickListener {
@@ -685,12 +685,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 text = book.title; textSize = 14f; maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-                setTextColor(0xFF202024.toInt())
+                setTextColor(0xFFE7EDF5.toInt())
             }, margin(top = 10))
             card.addView(TextView(this).apply {
                 text = book.author; textSize = 11f; maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-                setTextColor(0xFF9BAAB7.toInt())
+                setTextColor(0xFFAAB6C5.toInt())
             }, margin(top = 4))
             card.addView(TextView(this).apply {
                 text = book.format; textSize = 9f; letterSpacing = 0.1f
@@ -1047,17 +1047,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         textSize = if (primary) 16f else 13f
         isAllCaps = false
         typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-        setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFF202024.toInt())
+        setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFFE7EDF5.toInt())
         background = if (primary) {
             android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFF087CFA.toInt())
+                setColor(0xFF477DFF.toInt())
                 cornerRadius = dp(24).toFloat()
             }
         } else {
             android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
+                setColor(0xFF202B3A.toInt())
                 cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), 0xFFE5E5EA.toInt())
+                setStroke(dp(1), 0xFF334155.toInt())
             }
         }
         elevation = dp(if (primary) 2 else 1).toFloat()
