@@ -1063,20 +1063,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         includeFontPadding = false
         typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFFEAF0FA.toInt())
-        val shape = android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-            if (primary) intArrayOf(0xDD78A9FF.toInt(), 0xB84B7FEF.toInt(), 0xCC2859C7.toInt())
-            else intArrayOf(0x806C829F.toInt(), 0x66384B66.toInt(), 0x80304460.toInt())
-        ).apply {
-            cornerRadius = dp(if (primary) 23 else 19).toFloat()
-            setStroke(dp(1), if (primary) 0xCCDAE8FF.toInt() else 0x776F8AAE.toInt())
-        }
+        val radius = if (primary) 23 else 19
+        val surface = rounded(
+            if (primary) 0xFF315F9B.toInt() else 0xFF26364B.toInt(),
+            dp(radius),
+            if (primary) 0x99D6E8FF.toInt() else 0x667F9DBE.toInt()
+        )
         val mask = android.graphics.drawable.GradientDrawable().apply {
             setColor(android.graphics.Color.WHITE)
-            cornerRadius = dp(if (primary) 23 else 19).toFloat()
+            cornerRadius = dp(radius).toFloat()
         }
         background = android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(0x44FFFFFF), shape, mask
+            android.content.res.ColorStateList.valueOf(0x44FFFFFF), surface, mask
         )
         elevation = dp(if (primary) 5 else 3).toFloat()
         minHeight = dp(42)
