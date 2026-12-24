@@ -1,15 +1,128 @@
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_open"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#20232B"
-    android:padding="4dp">
-    <TextView
-        android:id="@+id/widget_button"
-        android:layout_width="match_parent"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:background="@drawable/book_widget_background"
+    android:padding="12dp">
+
+    <FrameLayout
+        android:layout_width="58dp"
+        android:layout_height="82dp"
+        android:background="#263F68"
+        android:padding="2dp">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="#18345B">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="B"
+                android:textColor="#F0D7AA"
+                android:textStyle="bold"
+                android:textSize="31sp"
+                android:fontFamily="serif"/>
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="BOOKVOICE"
+                android:textColor="#AFC8EA"
+                android:textSize="6sp"
+                android:letterSpacing="0.12"/>
+        </LinearLayout>
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:gravity="center"
-        android:text="▶"
-        android:textColor="#FFFFFF"
-        android:textSize="30sp"
-        android:background="#343945"/>
-</FrameLayout>
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:paddingStart="12dp"
+        android:paddingEnd="8dp">
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="BOOKVOICE  ·  ПЛЕЕР"
+            android:textColor="#78CFFF"
+            android:textSize="9sp"
+            android:letterSpacing="0.13"
+            android:textStyle="bold"/>
+        <TextView
+            android:id="@+id/widget_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:text="Выберите книгу"
+            android:textColor="#F4F7FF"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:maxLines="2"
+            android:ellipsize="end"/>
+        <TextView
+            android:id="@+id/widget_author"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="Русская озвучка"
+            android:textColor="#A8BBD8"
+            android:textSize="10sp"
+            android:maxLines="1"
+            android:ellipsize="end"/>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="7dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+            <ProgressBar
+                android:id="@+id/widget_activity"
+                style="?android:attr/progressBarStyleSmall"
+                android:layout_width="13dp"
+                android:layout_height="13dp"
+                android:indeterminate="true"
+                android:indeterminateTint="#50C7FF"
+                android:visibility="invisible"/>
+            <TextView
+                android:id="@+id/widget_state"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:text="ГОТОВ К РАБОТЕ"
+                android:textColor="#83CFFF"
+                android:textSize="8sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.08"/>
+            <TextView
+                android:id="@+id/widget_wave"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:text="▂ ▅ ▃ ▇ ▄"
+                android:textColor="#53C7FF"
+                android:textSize="10sp"
+                android:visibility="invisible"/>
+        </LinearLayout>
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/widget_play_surface"
+        android:layout_width="54dp"
+        android:layout_height="54dp"
+        android:background="#1E8FD1"
+        android:foregroundGravity="center">
+        <TextView
+            android:id="@+id/widget_button"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:text="▶"
+            android:textColor="#FFFFFF"
+            android:textSize="25sp"
+            android:textStyle="bold"/>
+    </FrameLayout>
+</LinearLayout>
