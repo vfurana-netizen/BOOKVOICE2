@@ -4,11 +4,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class TextChunkerTest {
+class SpeechChunkerTest {
     @Test
     fun splitsAtCommasAndSentenceEndings() {
         val source = "Первое предложение, с паузой. Второе!"
-        val chunks = TextChunker.split(source, 200)
+        val chunks = SpeechChunker.split(source, 200)
 
         assertEquals(
             listOf("Первое предложение,", "с паузой.", "Второе!"),
@@ -22,7 +22,7 @@ class TextChunkerTest {
     @Test
     fun keepsLongTextWithinLimitAndPreservesOffsets() {
         val source = ("длинное слово без знаков ").repeat(30)
-        val chunks = TextChunker.split(source, 80)
+        val chunks = SpeechChunker.split(source, 80)
 
         assertTrue(chunks.isNotEmpty())
         assertTrue(chunks.all { it.text.length <= 80 })
@@ -36,7 +36,7 @@ class TextChunkerTest {
 
     @Test
     fun preservesQuestionAndExclamationMarks() {
-        val chunks = TextChunker.split("Как дела? Отлично!", 100)
+        val chunks = SpeechChunker.split("Как дела? Отлично!", 100)
         assertEquals(listOf("Как дела?", "Отлично!"), chunks.map { it.text })
     }
 }
