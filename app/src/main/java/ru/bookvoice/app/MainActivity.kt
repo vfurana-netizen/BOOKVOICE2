@@ -7,7 +7,6 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.Gravity
-import android.widget.Button
 import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -65,7 +64,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun buildScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF0B111B.toInt())
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF101A2B.toInt(), 0xFF080D17.toInt(), 0xFF111827.toInt())
+            )
         }
         val mainContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -147,7 +149,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (totalPages > 0) {
                         val targetPage = ((bar?.progress ?: 0) * totalPages / 1000).coerceIn(0, totalPages - 1)
                         val fullText = java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8)
-                        val pages = splitTextForDisplay(fullText, 700)
+                        val pages = splitTextForDisplay(fullText, 420)
                         val targetChar = pageStartChar(fullText, pages, targetPage)
                         val intent = Intent(this@MainActivity, PlaybackService::class.java)
                             .setAction(PlaybackService.ACTION_SEEK_CHAR)
@@ -201,10 +203,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "ГОЛОС И ДВИЖОК"
             textSize = 10f; letterSpacing = 0.14f; setTextColor(0xFF9AA9BA.toInt())
         })
-        voicePanel.addView(playerButton("Настроить RuVoice / Silero и скорость  ›") { showVoiceSettings() },
+        voicePanel.addView(playerButton("Встроенный русский голос Piper и скорость  ›") { showVoiceSettings() },
             LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(7) })
         voicePanel.addView(TextView(this).apply {
-            text = "Piper · резервный офлайн-движок"
+            text = "Piper · встроенный русский офлайн-голос"
             textSize = 12f; setTextColor(0xFF9AA9BA.toInt())
         }, margin(top = 5))
         mainContent.addView(voicePanel)
@@ -269,40 +271,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         progressHandler.post(progressTick)
     }
 
-    private fun splitTextForDisplay(source: String, limit: Int): List<String> {
-        if (source.isBlank()) return emptyList()
-        val result = mutableListOf<String>()
-        var remaining = source.trim()
-        while (remaining.isNotEmpty()) {
-            if (remaining.length <= limit) {
-                result.add(remaining)
-                break
-            }
-            var cut = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', '…', '\n', ';', ':'), limit)
-            if (cut < limit / 2) cut = remaining.lastIndexOf(' ', limit)
-            if (cut < limit / 2) cut = limit
-            result.add(remaining.substring(0, cut).trim())
-            remaining = remaining.substring(cut).trimStart()
-        }
-        return result.filter { it.isNotBlank() }
-    }
+    private fun splitTextForDisplay(source: String, limit: Int): List<String> =
+        TextChunker.split(source, limit).map { it.text }
 
     private fun showReadingPage() {
         val fullText = runCatching { java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8) }.getOrNull()
         if (fullText.isNullOrBlank()) { toast("Сначала выбери книгу"); return }
-        val displayChunks = splitTextForDisplay(fullText, 700)
+        val displayChunks = splitTextForDisplay(fullText, 420)
         if (displayChunks.isEmpty()) { toast("В книге нет текста"); return }
 
         val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
         val bookId = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
+        val pageRanges = TextChunker.split(fullText, 420)
         fun pageForChar(charPos: Int): Int {
-            var searchFrom = 0
-            displayChunks.forEachIndexed { page, chunk ->
-                val found = fullText.indexOf(chunk, searchFrom)
-                if (found < 0 || charPos < found + chunk.length) return page
-                searchFrom = found + chunk.length
-            }
-            return displayChunks.lastIndex
+            if (pageRanges.isEmpty()) return 0
+            val position = charPos.coerceIn(0, fullText.length)
+            val page = pageRanges.indexOfFirst { position < it.end }
+            return if (page >= 0) page else pageRanges.lastIndex
         }
         fun charForPage(page: Int): Int = pageStartChar(fullText, displayChunks, page)
 
@@ -315,7 +300,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(14))
-            setBackgroundColor(0xFF101824.toInt())
+            background = GlassSurfaceDrawable(0xFF101824.toInt(), 0f, 0x557F9DBE)
         }
         lateinit var dialog: android.app.Dialog
         val topBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -454,8 +439,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             window.setBackgroundDrawableResource(android.R.color.transparent)
             window.setLayout(-1, -1)
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-            window.statusBarColor = 0xFF101827.toInt()
-            window.navigationBarColor = 0xFF101827.toInt()
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window.setDimAmount(0.24f)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                window.attributes = window.attributes.apply { blurBehindRadius = dp(28) }
+            }
             androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
             ViewCompat.setOnApplyWindowInsetsListener(panel) { view, insets ->
                 val bars = insets.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
@@ -504,36 +495,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         panel.addView(value)
 
-        val ruVoicePackage = "ru.kost.ruvoice"
-        val ruVoiceInstalled = runCatching {
-            packageManager.queryIntentServices(
-                Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),
-                android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
-            ).any { it.serviceInfo?.packageName == ruVoicePackage }
-        }.getOrDefault(false)
         panel.addView(TextView(this).apply {
-            text = if (ruVoiceInstalled)
-                "RuVoice / Silero обнаружен. BOOKVOICE будет использовать его автоматически. Голоса и словарь ударений настраиваются в RuVoice."
-            else
-                "Для выразительного офлайн-чтения установи RuVoice TTS. Полная версия около 244 МБ, API-ключ и интернет для чтения не нужны."
+            text = "Основной голос встроен в BOOKVOICE: Piper на русском языке. Он работает офлайн, не требует Яндекса, стороннего TTS-приложения или аккаунта. Модель хранится внутри приложения."
             textSize = 12f
+            setLineSpacing(dp(3).toFloat(), 1.0f)
             setTextColor(0xFFAAB6C5.toInt())
-        }, margin(top = 10, bottom = 6))
-        panel.addView(playerButton(
-            if (ruVoiceInstalled) "Настроить голоса RuVoice" else "Установить RuVoice · Silero"
-        ) {
-            if (ruVoiceInstalled) {
-                try {
-                    startActivity(Intent("android.speech.tts.engine.CONFIGURE_ENGINE").setPackage(ruVoicePackage))
-                } catch (_: Exception) {
-                    startActivity(Intent("com.android.settings.TTS_SETTINGS"))
-                }
-            } else {
-                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
-                    "https://github.com/kost-t-human/ruvoice-tts/releases/download/v1.1.7/ruvoice-tts-1.1.7.apk"
-                )))
-            }
-        }, margin(top = 4, bottom = 8))
+        }, margin(top = 10, bottom = 8))
 
         val speed = SeekBar(this).apply {
             max = 70
@@ -559,7 +526,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("Сохранить") { _, _ ->
                 val rate = 0.65f + speed.progress / 100f
                 prefs.edit().putFloat(PlaybackService.KEY_SPEED, rate).apply()
-                toast("Настройки сохранены. Для Silero установи RuVoice, если он ещё не установлен.")
+                toast("Настройки скорости сохранены.")
             }
             .setNegativeButton("Отмена", null)
             .show()
@@ -573,36 +540,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val text = runCatching {
             java.io.File(filesDir, "current_book.txt").takeIf { it.exists() }?.readText(Charsets.UTF_8).orEmpty()
         }.getOrDefault("")
-        return splitTextForDisplay(text, 700).size
+        return splitTextForDisplay(text, 420).size
     }
 
     private fun pageStartChar(text: String, pages: List<String>, page: Int): Int {
-        var searchFrom = 0
-        var start = 0
-        for (i in 0 until page.coerceIn(0, pages.size)) {
-            val found = text.indexOf(pages[i], searchFrom)
-            if (found < 0) return searchFrom.coerceIn(0, text.length)
-            start = found + pages[i].length
-            searchFrom = start
-        }
-        return if (page <= 0) 0 else start.coerceIn(0, text.length)
+        val chunks = TextChunker.split(text, 420)
+        return chunks.getOrNull(page.coerceIn(0, chunks.size))?.start
+            ?: chunks.lastOrNull()?.end
+            ?: 0
     }
 
     private fun pageIndexForChar(charPosition: Int, pageCount: Int): Int {
         val text = runCatching {
             java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8)
         }.getOrDefault("")
-        val pages = splitTextForDisplay(text, 700)
-        if (pages.isEmpty()) return 0
-        var searchFrom = 0
-        pages.forEachIndexed { page, chunk ->
-            val found = text.indexOf(chunk, searchFrom)
-            if (found < 0 || charPosition < found + chunk.length) {
-                return page.coerceAtMost(pageCount - 1)
-            }
-            searchFrom = found + chunk.length
-        }
-        return (pages.lastIndex).coerceAtMost(pageCount - 1)
+        val chunks = TextChunker.split(text, 420)
+        if (chunks.isEmpty() || pageCount <= 0) return 0
+        val position = charPosition.coerceIn(0, text.length)
+        val foundPage = chunks.indexOfFirst { position < it.end }
+        return (if (foundPage >= 0) foundPage else chunks.lastIndex)
+            .coerceIn(0, pageCount - 1)
     }
 
     private fun updatePlayerProgress() {
@@ -1048,28 +1005,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     } catch (_: Exception) { null }
 
-    private fun playerButton(label: String, primary: Boolean = false, action: () -> Unit) = Button(this).apply {
+    private fun playerButton(label: String, primary: Boolean = false, action: () -> Unit) = TextView(this).apply {
         text = label
-        textSize = if (primary) 16f else 13f
-        isAllCaps = false
+        textSize = if (primary) 15f else 13f
+        gravity = Gravity.CENTER
+        includeFontPadding = false
         typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-        setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFFE7EDF5.toInt())
-        background = if (primary) {
-            android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFF477DFF.toInt())
-                cornerRadius = dp(24).toFloat()
-            }
-        } else {
-            android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFF202B3A.toInt())
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), 0xFF334155.toInt())
-            }
+        setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFFEAF0FA.toInt())
+        val radius = if (primary) 23 else 19
+        val surface = rounded(
+            if (primary) 0xFF315F9B.toInt() else 0xFF26364B.toInt(),
+            dp(radius),
+            if (primary) 0x99D6E8FF.toInt() else 0x667F9DBE.toInt()
+        )
+        val mask = android.graphics.drawable.GradientDrawable().apply {
+            setColor(android.graphics.Color.WHITE)
+            cornerRadius = dp(radius).toFloat()
         }
-        elevation = dp(if (primary) 2 else 1).toFloat()
+        background = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x44FFFFFF), surface, mask
+        )
+        elevation = dp(if (primary) 5 else 3).toFloat()
         minHeight = dp(42)
-        setPadding(dp(8), dp(4), dp(8), dp(4))
-        setOnClickListener { action() }
+        setPadding(dp(10), dp(5), dp(10), dp(5))
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { animate().scaleX(0.985f).scaleY(0.985f).setDuration(70).withEndAction {
+            animate().scaleX(1f).scaleY(1f).setDuration(110).start()
+        }.start(); action() }
     }
 
     private fun skipPlayback(seconds: Int) {
@@ -1114,9 +1077,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         topMargin = dp(top); bottomMargin = dp(bottom)
     }
     private fun rounded(color: Int, radius: Int, stroke: Int? = null) =
-        android.graphics.drawable.GradientDrawable().apply {
-            setColor(color); cornerRadius = radius.toFloat()
-            if (stroke != null) setStroke(dp(1), stroke)
-        }
+        GlassSurfaceDrawable(color, radius.toFloat(), stroke ?: 0x776F8AAE)
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 }

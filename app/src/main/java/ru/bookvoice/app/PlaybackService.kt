@@ -64,6 +64,7 @@ class PlaybackService : Service() {
     private var initializing = false
     @Volatile private var serviceDestroyed = false
     private var chunks: List<String> = emptyList()
+    private var chunkRanges: List<TextChunker.Chunk> = emptyList()
     private var index = 0
     private var baseCharOffset = 0
     @Volatile private var chunkStartedAtMs = 0L
@@ -129,13 +130,6 @@ class PlaybackService : Service() {
             val savedPosition = if (bookId.isNotBlank()) positionPrefs.getInt("position_$bookId", positionPrefs.getInt(KEY_POSITION, 0)) else positionPrefs.getInt(KEY_POSITION, 0)
             index = if (baseCharOffset > 0) 0 else if (savedPosition >= chunks.size) 0 else savedPosition.coerceIn(0, chunks.lastIndex)
             mark("BOOK_CHUNKED", "chars=${text.length} chunks=${chunks.size} offset=$baseCharOffset")
-        }
-
-        if (isRuVoiceInstalled() && !ruVoiceUnavailable) {
-            pendingPlay = true
-            paused = false
-            if (ruVoiceReady) speakRuVoiceCurrent() else initializeRuVoice()
-            return
         }
 
         if (engine != null) {
@@ -342,28 +336,8 @@ class PlaybackService : Service() {
     }
 
     private fun splitForTts(text: String, limit: Int): List<String> {
-        if (text.isBlank()) return emptyList()
-        val result = mutableListOf<String>()
-        var remaining = text.trim()
-        val sentenceMarks = charArrayOf('.', '!', '?', '…', ';', ':', '\n', '\r')
-        while (remaining.isNotEmpty()) {
-            if (remaining.length <= limit) {
-                result.add(remaining)
-                break
-            }
-            val punctuationIndex = remaining.lastIndexOfAny(sentenceMarks, limit.coerceAtMost(remaining.lastIndex))
-            val endExclusive = if (punctuationIndex >= limit / 2) {
-                // Keep punctuation in the spoken chunk. Previously it was left at the
-                // beginning of the next chunk, so the voice often ignored sentence endings.
-                punctuationIndex + 1
-            } else {
-                val spaceIndex = remaining.lastIndexOf(' ', limit)
-                if (spaceIndex >= limit / 2) spaceIndex else limit
-            }.coerceIn(1, remaining.length)
-            result.add(remaining.substring(0, endExclusive).trim())
-            remaining = remaining.substring(endExclusive).trimStart()
-        }
-        return result.filter { it.isNotBlank() }
+        chunkRanges = TextChunker.split(text, limit, baseCharOffset)
+        return chunkRanges.map { it.text }
     }
 
     private fun pauseAfterChunkMs(text: String): Long {
@@ -498,8 +472,14 @@ class PlaybackService : Service() {
     }
 
 
-    private fun absoluteCharPosition(): Int =
-        (baseCharOffset + chunks.take(index.coerceIn(0, chunks.size)).sumOf { it.length + 1 }).coerceAtLeast(0)
+    private fun absoluteCharPosition(): Int {
+        val safeIndex = index.coerceIn(0, chunkRanges.size)
+        return when {
+            safeIndex < chunkRanges.size -> chunkRanges[safeIndex].start
+            chunkRanges.isNotEmpty() -> chunkRanges.last().end
+            else -> baseCharOffset
+        }.coerceAtLeast(0)
+    }
 
     private fun savePlaybackPosition() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -532,7 +512,8 @@ class PlaybackService : Service() {
         val elapsedMs = if (chunkStartedAtMs > 0L) (System.currentTimeMillis() - chunkStartedAtMs).coerceAtLeast(0) else 0L
         val fraction = (elapsedMs.toDouble() / chunkDurationMs.coerceAtLeast(1)).coerceIn(0.0, 1.0)
         val withinChunk = (currentChunk.length * fraction).toInt()
-        val currentAbsolute = (baseCharOffset + chunks.take(index).sumOf { it.length + 1 } + withinChunk).coerceIn(0, fullText.length)
+        val currentChunkStart = chunkRanges.getOrNull(index)?.start ?: baseCharOffset
+        val currentAbsolute = (currentChunkStart + withinChunk).coerceIn(0, fullText.length)
         val target = (currentAbsolute + seconds * 15).coerceIn(0, fullText.length)
         playbackToken++
         audioTrack?.let { runCatching { it.pause(); it.flush(); it.release() } }
@@ -616,6 +597,7 @@ class PlaybackService : Service() {
         if (chunks.isEmpty()) {
             val file = File(filesDir, "current_book.txt")
             if (!file.exists()) return
+            baseCharOffset = 0
             chunks = splitForTts(file.readText(Charsets.UTF_8), CHUNK_LIMIT)
         }
         if (chunks.isEmpty()) return
