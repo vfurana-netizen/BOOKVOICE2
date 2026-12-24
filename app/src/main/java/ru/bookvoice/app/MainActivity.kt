@@ -93,6 +93,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         header.addView(playerButton("⚙") { showVoiceSettings() }, LinearLayout.LayoutParams(dp(48), dp(46)))
         mainContent.addView(header)
 
+        mainContent.addView(playerButton("＋   Добавить книгу", true) { chooseBooks() },
+            LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(12) })
+
         val player = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
@@ -643,7 +646,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
                     background = rounded(coverColor(index), dp(11))
                     clipToOutline = true
-                }, LinearLayout.LayoutParams(-1, dp(168)))
+                }, LinearLayout.LayoutParams(-1, dp(142)))
             } else {
                 card.addView(TextView(this).apply {
                     text = monogram(book.title); textSize = 34f; gravity = Gravity.CENTER
@@ -653,7 +656,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
                         intArrayOf(coverColor(index), 0xFF172B3A.toInt())
                     ).apply { cornerRadius = dp(11).toFloat() }
-                }, LinearLayout.LayoutParams(-1, dp(168)))
+                }, LinearLayout.LayoutParams(-1, dp(142)))
             }
             card.addView(TextView(this).apply {
                 text = book.title; textSize = 14f; maxLines = 2
