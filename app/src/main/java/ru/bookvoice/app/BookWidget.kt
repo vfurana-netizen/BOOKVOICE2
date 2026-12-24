@@ -17,8 +17,12 @@ class BookWidget : AppWidgetProvider() {
         val bookId = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
         val book = BookLibrary.all(context).firstOrNull { it.id == bookId }
         val savedChars = if (bookId.isNotBlank()) prefs.getInt("position_chars_$bookId", 0) else 0
-        val totalChars = book?.let { File(context.filesDir, it.textFile).takeIf { file -> file.isFile }?.length()?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() } ?: 0
-        val progress = if (totalChars > 0) ((savedChars.coerceIn(0, totalChars) * 100L) / totalChars).toInt() else 0
+        val totalChars = book?.let { candidate ->
+            File(context.filesDir, candidate.textFile).takeIf { it.isFile }?.let(::countChars)
+        } ?: 0L
+        val progress = if (totalChars > 0L) {
+            ((savedChars.coerceAtLeast(0).toLong().coerceAtMost(totalChars) * 100L) / totalChars).toInt()
+        } else 0
 
         ids.forEach { id ->
             val views = RemoteViews(context.packageName, R.layout.book_widget)
@@ -66,6 +70,19 @@ class BookWidget : AppWidgetProvider() {
     }
 
     companion object {
+        private fun countChars(file: File): Long {
+            return file.reader(Charsets.UTF_8).use { reader ->
+                val buffer = CharArray(8192)
+                var total = 0L
+                while (true) {
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    total += count
+                }
+                total
+            }
+        }
+
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, BookWidget::class.java))
