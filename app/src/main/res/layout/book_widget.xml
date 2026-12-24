@@ -3,49 +3,124 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/book_widget_background"
-    android:clipToOutline="true">
-
-    <ImageView
-        android:id="@+id/widget_cover_image"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:scaleType="centerCrop"
-        android:visibility="gone" />
+    android:clipToOutline="true"
+    android:padding="12dp">
 
     <LinearLayout
-        android:id="@+id/widget_cover_fallback"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:gravity="center"
-        android:background="#14294A">
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="B"
-            android:textColor="#F0D7AA"
-            android:textStyle="bold"
-            android:textSize="42sp"
-            android:fontFamily="serif" />
-    </LinearLayout>
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-    <FrameLayout
-        android:id="@+id/widget_play_surface"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:foregroundGravity="center"
-        android:background="@android:color/transparent">
-        <TextView
-            android:id="@+id/widget_state_icon"
-            android:layout_width="62dp"
-            android:layout_height="62dp"
-            android:layout_gravity="center"
-            android:gravity="center"
+        <FrameLayout
+            android:layout_width="64dp"
+            android:layout_height="88dp"
             android:background="@drawable/book_widget_overlay"
-            android:text="▶"
-            android:textColor="#EEFFFFFF"
-            android:textSize="34sp"
-            android:textStyle="bold"
-            android:elevation="5dp" />
-    </FrameLayout>
+            android:clipToOutline="true">
+            <ImageView
+                android:id="@+id/widget_cover_image"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="centerCrop"
+                android:visibility="gone" />
+            <LinearLayout
+                android:id="@+id/widget_cover_fallback"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:background="#14294A">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="B"
+                    android:textColor="#F0D7AA"
+                    android:textStyle="bold"
+                    android:textSize="36sp"
+                    android:fontFamily="serif" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginStart="12dp"
+            android:gravity="center_vertical"
+            android:orientation="vertical">
+            <TextView
+                android:id="@+id/widget_play_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="ВАША БИБЛИОТЕКА"
+                android:textColor="#83B9FF"
+                android:textSize="9sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.08" />
+            <TextView
+                android:id="@+id/widget_book_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="BOOKVOICE"
+                android:textColor="#F5F7FC"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:maxLines="2"
+                android:ellipsize="end" />
+            <TextView
+                android:id="@+id/widget_book_author"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Выберите книгу"
+                android:textColor="#AAB8CC"
+                android:textSize="11sp"
+                android:maxLines="1"
+                android:ellipsize="end" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="9dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <ProgressBar
+                    android:id="@+id/widget_progress"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="0dp"
+                    android:layout_height="4dp"
+                    android:layout_weight="1"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressTint="#6EA8FF"
+                    android:progressBackgroundTint="#40516A" />
+                <TextView
+                    android:id="@+id/widget_progress_text"
+                    android:layout_width="32dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:text="—"
+                    android:textColor="#B9C9DE"
+                    android:textSize="10sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/widget_play_surface"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/book_widget_overlay"
+            android:foregroundGravity="center">
+            <TextView
+                android:id="@+id/widget_state_icon"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:text="▶"
+                android:textColor="#FFFFFF"
+                android:textSize="24sp"
+                android:textStyle="bold" />
+        </FrameLayout>
+    </LinearLayout>
 </FrameLayout>
