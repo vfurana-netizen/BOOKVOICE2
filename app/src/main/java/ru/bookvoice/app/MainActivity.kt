@@ -231,7 +231,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         countView = TextView(this).apply { textSize = 12f; setTextColor(0xFF91B8E8.toInt()) }
         heading.addView(countView)
         page.addView(heading)
-        page.addView(playerButton("←  Вернуться к плееру") {
+        page.addView(playerButton("←  На главную") {
             libraryScroll.visibility = android.view.View.GONE
             mainScroll.visibility = android.view.View.VISIBLE
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
