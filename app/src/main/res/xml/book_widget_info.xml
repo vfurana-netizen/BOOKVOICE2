@@ -2,6 +2,6 @@
     android:minWidth="110dp"
     android:minHeight="110dp"
     android:initialLayout="@layout/book_widget"
-    android:resizeMode="horizontal|vertical"
+    android:resizeMode="none"
     android:widgetCategory="home_screen"
     android:updatePeriodMillis="0"/>
