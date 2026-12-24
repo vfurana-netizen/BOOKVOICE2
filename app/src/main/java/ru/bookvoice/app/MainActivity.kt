@@ -329,7 +329,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val scroller = ScrollView(this).apply {
             isFillViewport = true
             overScrollMode = android.view.View.OVER_SCROLL_NEVER
-            addView(pageText, ScrollView.LayoutParams(-1, -2))
+            addView(pageText, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
         val positionBar = SeekBar(this).apply {
             max = displayChunks.lastIndex
