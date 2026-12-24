@@ -593,9 +593,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }.getOrDefault("")
         val pages = splitTextForDisplay(text, 700)
         if (pages.isEmpty()) return 0
-        return pages.indices.lastOrNull { page ->
-            pageStartChar(text, pages, page) <= charPosition
-        }?.coerceAtMost(pageCount - 1) ?: 0
+        var searchFrom = 0
+        pages.forEachIndexed { page, chunk ->
+            val found = text.indexOf(chunk, searchFrom)
+            if (found < 0 || charPosition < found + chunk.length) {
+                return page.coerceAtMost(pageCount - 1)
+            }
+            searchFrom = found + chunk.length
+        }
+        return (pages.lastIndex).coerceAtMost(pageCount - 1)
     }
 
     private fun updatePlayerProgress() {
