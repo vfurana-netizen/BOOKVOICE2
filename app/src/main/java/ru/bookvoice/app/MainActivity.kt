@@ -280,7 +280,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 try {
                     startActivity(Intent("android.speech.tts.engine.CONFIGURE_ENGINE").setPackage(ruVoicePackage))
                 } catch (_: Exception) {
-                    startActivity(Intent(TextToSpeech.Engine.ACTION_TTS_SETTINGS))
+                    startActivity(Intent("com.android.settings.TTS_SETTINGS"))
                 }
             } else {
                 startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
