@@ -10,7 +10,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Bundle
-import android.content.pm.PackageManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
@@ -40,6 +39,9 @@ class PlaybackService : Service() {
         const val KEY_POSITION = "position"
         const val KEY_BOOK_ID = "current_book_id"
         const val KEY_SPEED = "speech_speed"
+        const val KEY_VOICE_MODE = "voice_mode"
+        const val VOICE_MODE_OFFLINE = "offline"
+        const val VOICE_MODE_ONLINE = "online"
         const val KEY_PLAYING = "playing"
         const val KEY_STOPPED = "stopped"
         // Kept for compatibility with the legacy settings screen code.
@@ -48,7 +50,6 @@ class PlaybackService : Service() {
         private const val MODEL_ASSET_DIR = "tts-model"
         private const val MODEL_DIR_NAME = "tts-model"
         private const val CHUNK_LIMIT = 420
-        private const val RUVOICE_PACKAGE = "ru.kost.ruvoice"
     }
 
     private val worker = Executors.newSingleThreadExecutor()
@@ -59,12 +60,11 @@ class PlaybackService : Service() {
     private var ruVoiceTts: TextToSpeech? = null
     @Volatile private var ruVoiceReady = false
     @Volatile private var ruVoiceInitializing = false
-    @Volatile private var ruVoiceUnavailable = false
     private var engine: OfflineTts? = null
     private var initializing = false
     @Volatile private var serviceDestroyed = false
     private var chunks: List<String> = emptyList()
-    private var chunkRanges: List<TextChunker.Chunk> = emptyList()
+    private var chunkRanges: List<SpeechChunker.Chunk> = emptyList()
     private var index = 0
     private var baseCharOffset = 0
     @Volatile private var chunkStartedAtMs = 0L
@@ -130,6 +130,14 @@ class PlaybackService : Service() {
             val savedPosition = if (bookId.isNotBlank()) positionPrefs.getInt("position_$bookId", positionPrefs.getInt(KEY_POSITION, 0)) else positionPrefs.getInt(KEY_POSITION, 0)
             index = if (baseCharOffset > 0) 0 else if (savedPosition >= chunks.size) 0 else savedPosition.coerceIn(0, chunks.lastIndex)
             mark("BOOK_CHUNKED", "chars=${text.length} chunks=${chunks.size} offset=$baseCharOffset")
+        }
+
+        val voiceMode = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getString(KEY_VOICE_MODE, VOICE_MODE_OFFLINE) ?: VOICE_MODE_OFFLINE
+        if (voiceMode == VOICE_MODE_ONLINE) {
+            paused = false
+            if (ruVoiceReady) speakOnlineCurrent() else initializeOnlineTts()
+            return
         }
 
         if (engine != null) {
@@ -200,71 +208,83 @@ class PlaybackService : Service() {
         }
     }
 
-    private fun isRuVoiceInstalled(): Boolean = runCatching {
-        packageManager.queryIntentServices(
-            Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),
-            PackageManager.MATCH_DEFAULT_ONLY
-        ).any { it.serviceInfo?.packageName == RUVOICE_PACKAGE }
-    }.getOrDefault(false)
-
-    private fun initializeRuVoice() {
-        if (ruVoiceInitializing || ruVoiceReady || ruVoiceUnavailable) return
+    /**
+     * Online mode uses the phone's installed Android TTS provider and explicitly
+     * selects a Russian voice that requires a network connection. No silent switch
+     * to Piper is made: the selected mode remains predictable for the reader.
+     */
+    private fun initializeOnlineTts() {
+        if (ruVoiceInitializing || ruVoiceReady) return
         ruVoiceInitializing = true
-        mark("RUVOICE_INIT", "engine=$RUVOICE_PACKAGE")
+        mark("ONLINE_TTS_INIT")
         try {
             ruVoiceTts = TextToSpeech(this, { status ->
                 ruVoiceInitializing = false
                 val tts = ruVoiceTts
-                if (status == TextToSpeech.SUCCESS && tts != null) {
-                    val languageStatus = runCatching { tts.setLanguage(java.util.Locale("ru", "RU")) }
-                        .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
-                    if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
-                        languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
-                        fallbackFromRuVoice("Russian language unavailable: $languageStatus")
-                    } else {
-                        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                            override fun onStart(utteranceId: String?) {
-                                if (utteranceId?.startsWith("$playbackToken:") == true) {
-                                    chunkStartedAtMs = System.currentTimeMillis()
-                                }
-                            }
-                            override fun onDone(utteranceId: String?) {
-                                val completedToken = utteranceId?.substringBefore(":")?.toIntOrNull() ?: return
-                                mainHandler.post {
-                                    if (completedToken == playbackToken && !paused && !serviceDestroyed) {
-                                        val completedText = chunks.getOrNull(index).orEmpty()
-                                        index++
-                                        savePlaybackPosition()
-                                        updateWidget()
-                                        if (index < chunks.size) {
-                                            val delay = pauseAfterChunkMs(completedText)
-                                            if (delay > 0L) mainHandler.postDelayed({
-                                                if (completedToken == playbackToken && !paused && !serviceDestroyed) speakRuVoiceCurrent()
-                                            }, delay) else speakRuVoiceCurrent()
-                                        } else stopPlayback()
-                                    }
-                                }
-                            }
-                            override fun onError(utteranceId: String?) {
-                                handleRuVoiceError(utteranceId, "TTS engine returned an error")
-                            }
-                            override fun onError(utteranceId: String?, errorCode: Int) {
-                                handleRuVoiceError(utteranceId, "TTS error code=$errorCode")
-                            }
-                        })
-                        ruVoiceReady = true
-                        mark("RUVOICE_READY", "languageStatus=$languageStatus")
-                        if (pendingPlay && !paused) speakRuVoiceCurrent()
+                if (status != TextToSpeech.SUCCESS || tts == null) {
+                    showSpeechError("Не удалось запустить онлайн-движок озвучки Android.")
+                    return@TextToSpeech
+                }
+                val languageStatus = runCatching { tts.setLanguage(java.util.Locale("ru", "RU")) }
+                    .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+                if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                    languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    showSpeechError("В онлайн-движке нет русского языка. Установи русский голос в настройках TTS телефона.")
+                    return@TextToSpeech
+                }
+                val onlineVoice = tts.voices.orEmpty()
+                    .filter { it.locale.language.equals("ru", ignoreCase = true) && it.isNetworkConnectionRequired }
+                    .maxByOrNull { it.quality }
+                if (onlineVoice == null) {
+                    showSpeechError("Онлайн-русский голос не найден. Нужен TTS-движок телефона с русским сетевым голосом.")
+                    return@TextToSpeech
+                }
+                val voiceResult = runCatching { tts.voice = onlineVoice }.isSuccess
+                if (!voiceResult) {
+                    showSpeechError("Не удалось выбрать онлайн-голос: ${onlineVoice.name}")
+                    return@TextToSpeech
+                }
+                tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {
+                        if (utteranceId?.startsWith("$playbackToken:") == true) {
+                            chunkStartedAtMs = System.currentTimeMillis()
+                        }
                     }
-                } else fallbackFromRuVoice("TTS initialization failed: $status")
-            }, RUVOICE_PACKAGE)
+                    override fun onDone(utteranceId: String?) {
+                        val completedToken = utteranceId?.substringBefore(":")?.toIntOrNull() ?: return
+                        mainHandler.post {
+                            if (completedToken == playbackToken && !paused && !serviceDestroyed) {
+                                val completedText = chunks.getOrNull(index).orEmpty()
+                                index++
+                                savePlaybackPosition()
+                                updateWidget()
+                                if (index < chunks.size) {
+                                    val delay = pauseAfterChunkMs(completedText)
+                                    mainHandler.postDelayed({
+                                        if (completedToken == playbackToken && !paused && !serviceDestroyed) speakOnlineCurrent()
+                                    }, delay)
+                                } else stopPlayback()
+                            }
+                        }
+                    }
+                    override fun onError(utteranceId: String?) {
+                        handleRuVoiceError(utteranceId, "Ошибка онлайн-озвучки")
+                    }
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        handleRuVoiceError(utteranceId, "Ошибка онлайн-озвучки: $errorCode")
+                    }
+                })
+                ruVoiceReady = true
+                mark("ONLINE_TTS_READY", "voice=${onlineVoice.name}")
+                if (pendingPlay && !paused) speakOnlineCurrent()
+            }, null)
         } catch (e: Throwable) {
             ruVoiceInitializing = false
-            fallbackFromRuVoice(e.localizedMessage ?: e.javaClass.simpleName)
+            showSpeechError("Онлайн-озвучка недоступна: ${e.localizedMessage ?: e.javaClass.simpleName}")
         }
     }
 
-    private fun speakRuVoiceCurrent() {
+    private fun speakOnlineCurrent() {
         if (index !in chunks.indices) {
             stopPlayback()
             return
@@ -272,7 +292,8 @@ class PlaybackService : Service() {
         val tts = ruVoiceTts
         if (!ruVoiceReady || tts == null) {
             pendingPlay = true
-            initializeRuVoice()
+            paused = false
+            initializeOnlineTts()
             return
         }
         val text = chunks[index]
@@ -285,8 +306,8 @@ class PlaybackService : Service() {
         chunkDurationMs = (text.length / (15.0 * rate) * 1000.0).toLong().coerceAtLeast(1000)
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, true).apply()
         updateWidget()
-        startForeground(NOTIFICATION_ID, notification("Читает RuVoice · Silero"))
-        mark("RUVOICE_SPEAK", "chunk=$index chars=0 rate=$rate")
+        startForeground(NOTIFICATION_ID, notification("Онлайн-голос · ${tts.voice?.name ?: "Android TTS"}"))
+        mark("ONLINE_TTS_SPEAK", "chunk=$index rate=$rate")
         tts.setSpeechRate(rate)
         val result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), "$token:$index")
         if (result == TextToSpeech.ERROR) handleRuVoiceError("$token:$index", "TTS speak() failed")
@@ -295,19 +316,10 @@ class PlaybackService : Service() {
     private fun handleRuVoiceError(utteranceId: String?, reason: String) {
         val failedToken = utteranceId?.substringBefore(":")?.toIntOrNull() ?: return
         mainHandler.post {
-            if (failedToken == playbackToken && !serviceDestroyed) fallbackFromRuVoice(reason)
-        }
-    }
-
-    private fun fallbackFromRuVoice(reason: String) {
-        ruVoiceUnavailable = true
-        ruVoiceReady = false
-        runCatching { ruVoiceTts?.stop(); ruVoiceTts?.shutdown() }
-        ruVoiceTts = null
-        mark("RUVOICE_FALLBACK", reason)
-        if (pendingPlay || !paused) {
-            pendingPlay = true
-            startOrResume()
+            if (failedToken == playbackToken && !serviceDestroyed) {
+                mark("ONLINE_TTS_ERROR", reason)
+                showSpeechError("$reason. Проверь интернет и настройки голосового движка.")
+            }
         }
     }
 
@@ -336,17 +348,18 @@ class PlaybackService : Service() {
     }
 
     private fun splitForTts(text: String, limit: Int): List<String> {
-        chunkRanges = TextChunker.split(text, limit, baseCharOffset)
+        chunkRanges = SpeechChunker.split(text, limit, baseCharOffset)
         return chunkRanges.map { it.text }
     }
 
     private fun pauseAfterChunkMs(text: String): Long {
-        return when (text.trimEnd().lastOrNull()) {
-            '!', '?', '…' -> 480L
-            '.' -> 340L
-            ';', ':' -> 230L
-            ',' -> 140L
-            else -> 0L
+        return when (text.trimEnd().lastOrNull { it in charArrayOf('!', '?', '…', '.', ';', ':', ',', '،') }) {
+            '!', '?' -> 850L
+            '…' -> 1050L
+            '.' -> 620L
+            ';', ':' -> 430L
+            ',', '،' -> 280L
+            else -> 180L
         }
     }
 

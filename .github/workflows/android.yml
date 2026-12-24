@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - restart/apple-glass-redesign
+      - fix/**
   workflow_dispatch:
     inputs:
       build_variant:

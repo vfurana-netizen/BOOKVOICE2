@@ -203,10 +203,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "ГОЛОС И ДВИЖОК"
             textSize = 10f; letterSpacing = 0.14f; setTextColor(0xFF9AA9BA.toInt())
         })
-        voicePanel.addView(playerButton("Встроенный русский голос Piper и скорость  ›") { showVoiceSettings() },
+        voicePanel.addView(playerButton("Выбор онлайн / офлайн голоса и скорость  ›") { showVoiceSettings() },
             LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(7) })
         voicePanel.addView(TextView(this).apply {
-            text = "Piper · встроенный русский офлайн-голос"
+            text = "Piper офлайн · сетевой TTS онлайн"
             textSize = 12f; setTextColor(0xFF9AA9BA.toInt())
         }, margin(top = 5))
         mainContent.addView(voicePanel)
@@ -483,28 +483,61 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showVoiceSettings() {
         val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
-        val saved = prefs.getFloat(PlaybackService.KEY_SPEED, 0.92f)
+        val savedSpeed = prefs.getFloat(PlaybackService.KEY_SPEED, 0.92f)
+        val savedMode = prefs.getString(
+            PlaybackService.KEY_VOICE_MODE,
+            PlaybackService.VOICE_MODE_OFFLINE
+        ) ?: PlaybackService.VOICE_MODE_OFFLINE
+
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(4))
         }
+        panel.addView(TextView(this).apply {
+            text = "РЕЖИМ ОЗВУЧКИ"
+            textSize = 11f
+            letterSpacing = 0.12f
+            setTextColor(0xFFE2C18A.toInt())
+        })
+
+        val modeGroup = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.VERTICAL
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        val offlineChoice = android.widget.RadioButton(this).apply {
+            id = android.view.View.generateViewId()
+            text = "Офлайн · Piper Руслан"
+            textSize = 15f
+            setTextColor(0xFFE7EDF5.toInt())
+            isChecked = savedMode != PlaybackService.VOICE_MODE_ONLINE
+        }
+        val onlineChoice = android.widget.RadioButton(this).apply {
+            id = android.view.View.generateViewId()
+            text = "Онлайн · русский голос TTS телефона"
+            textSize = 15f
+            setTextColor(0xFFE7EDF5.toInt())
+            isChecked = savedMode == PlaybackService.VOICE_MODE_ONLINE
+        }
+        modeGroup.addView(offlineChoice)
+        modeGroup.addView(onlineChoice)
+        panel.addView(modeGroup)
+
+        panel.addView(TextView(this).apply {
+            text = "Офлайн работает без сети. Онлайн использует установленный в телефоне TTS-движок и его русский сетевой голос. Для онлайн-режима нужен интернет и доступный русский голос в настройках Android."
+            textSize = 12f
+            setLineSpacing(dp(3).toFloat(), 1.0f)
+            setTextColor(0xFFAAB6C5.toInt())
+        }, margin(bottom = 12))
+
         val value = TextView(this).apply {
-            text = "Скорость: " + String.format(Locale.getDefault(), "%.2f×", saved)
+            text = "Скорость: " + String.format(Locale.getDefault(), "%.2f×", savedSpeed)
             textSize = 16f
             setTextColor(0xFFE7EDF5.toInt())
         }
         panel.addView(value)
-
-        panel.addView(TextView(this).apply {
-            text = "Основной голос встроен в BOOKVOICE: Piper на русском языке. Он работает офлайн, не требует Яндекса, стороннего TTS-приложения или аккаунта. Модель хранится внутри приложения."
-            textSize = 12f
-            setLineSpacing(dp(3).toFloat(), 1.0f)
-            setTextColor(0xFFAAB6C5.toInt())
-        }, margin(top = 10, bottom = 8))
-
         val speed = SeekBar(this).apply {
             max = 70
-            progress = ((saved - 0.65f) * 100f).toInt().coerceIn(0, 70)
+            progress = ((savedSpeed - 0.65f) * 100f).toInt().coerceIn(0, 70)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onStartTrackingTouch(bar: SeekBar?) {}
                 override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -515,18 +548,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
         }
         panel.addView(speed)
-        panel.addView(TextView(this).apply {
-            text = "Паузы между фразами увеличены. Скорость применяется к следующему фрагменту."
-            textSize = 12f
-            setTextColor(0xFFAAB6C5.toInt())
-        })
         AlertDialog.Builder(this)
-            .setTitle("Настройки воспроизведения")
+            .setTitle("Настройки голоса")
             .setView(panel)
             .setPositiveButton("Сохранить") { _, _ ->
-                val rate = 0.65f + speed.progress / 100f
-                prefs.edit().putFloat(PlaybackService.KEY_SPEED, rate).apply()
-                toast("Настройки скорости сохранены.")
+                val mode = if (onlineChoice.isChecked) PlaybackService.VOICE_MODE_ONLINE
+                    else PlaybackService.VOICE_MODE_OFFLINE
+                prefs.edit()
+                    .putString(PlaybackService.KEY_VOICE_MODE, mode)
+                    .putFloat(PlaybackService.KEY_SPEED, 0.65f + speed.progress / 100f)
+                    .apply()
+                toast(if (mode == PlaybackService.VOICE_MODE_ONLINE)
+                    "Выбран онлайн-голос. Проверь наличие русского сетевого голоса в Android TTS."
+                else "Выбран встроенный офлайн-голос Piper.")
             }
             .setNegativeButton("Отмена", null)
             .show()
