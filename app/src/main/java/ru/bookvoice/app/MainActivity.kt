@@ -756,21 +756,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Legacy result API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK || data?.data == null) return
+        if (resultCode != RESULT_OK || data == null) return
         if (requestCode == 43) {
+            val backupUri = data.data ?: return
             runCatching {
-                contentResolver.openOutputStream(data.data!!)?.use { LibraryBackup.export(this, it) }
+                contentResolver.openOutputStream(backupUri)?.use { LibraryBackup.export(this, it) }
                     ?: error("Не удалось открыть файл для записи")
             }.onSuccess { toast("Резервная копия BOOKVOICE создана") }
                 .onFailure { toast("Ошибка резервного копирования: " + (it.localizedMessage ?: "неизвестная ошибка")) }
             return
         }
         if (requestCode == 44) {
+            val backupUri = data.data ?: return
+            stopService(Intent(this, PlaybackService::class.java))
             runCatching {
-                contentResolver.openInputStream(data.data!!)?.use { LibraryBackup.restore(this, it) }
+                contentResolver.openInputStream(backupUri)?.use { LibraryBackup.restore(this, it) }
                     ?: error("Не удалось открыть резервную копию")
             }.onSuccess {
-                stopService(Intent(this, PlaybackService::class.java))
                 renderLibrary()
                 val title = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
                     .getString("current_book_title", null)
