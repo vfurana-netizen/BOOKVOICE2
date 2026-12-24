@@ -410,6 +410,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
             window.statusBarColor = 0xFF101827.toInt()
             window.navigationBarColor = 0xFF101827.toInt()
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+            ViewCompat.setOnApplyWindowInsetsListener(panel) { view, insets ->
+                val bars = insets.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
+                view.setPadding(dp(20), dp(12) + bars.top, dp(20), dp(14) + bars.bottom)
+                insets
+            }
         }
         renderPage(selected)
         dialog.show()
