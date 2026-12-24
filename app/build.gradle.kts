@@ -15,6 +15,23 @@ android {
         versionName = "0.17.2"
     }
 
+    signingConfigs {
+        create("release") {
+            val storePath = System.getenv("BOOKVOICE_KEYSTORE_PATH")
+            storeFile = if (storePath.isNullOrBlank()) file("missing-release-keystore.jks") else file(storePath)
+            storePassword = System.getenv("BOOKVOICE_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("BOOKVOICE_KEY_ALIAS")
+            keyPassword = System.getenv("BOOKVOICE_KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
