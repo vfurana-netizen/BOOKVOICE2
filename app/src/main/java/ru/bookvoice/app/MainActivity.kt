@@ -203,10 +203,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "ГОЛОС И ДВИЖОК"
             textSize = 10f; letterSpacing = 0.14f; setTextColor(0xFF9AA9BA.toInt())
         })
-        voicePanel.addView(playerButton("Настроить RuVoice / Silero и скорость  ›") { showVoiceSettings() },
+        voicePanel.addView(playerButton("Встроенный русский голос Piper и скорость  ›") { showVoiceSettings() },
             LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(7) })
         voicePanel.addView(TextView(this).apply {
-            text = "Piper · резервный офлайн-движок"
+            text = "Piper · встроенный русский офлайн-голос"
             textSize = 12f; setTextColor(0xFF9AA9BA.toInt())
         }, margin(top = 5))
         mainContent.addView(voicePanel)
@@ -512,36 +512,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         panel.addView(value)
 
-        val ruVoicePackage = "ru.kost.ruvoice"
-        val ruVoiceInstalled = runCatching {
-            packageManager.queryIntentServices(
-                Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),
-                android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
-            ).any { it.serviceInfo?.packageName == ruVoicePackage }
-        }.getOrDefault(false)
         panel.addView(TextView(this).apply {
-            text = if (ruVoiceInstalled)
-                "RuVoice / Silero обнаружен. BOOKVOICE будет использовать его автоматически. Голоса и словарь ударений настраиваются в RuVoice."
-            else
-                "Для выразительного офлайн-чтения установи RuVoice TTS. Полная версия около 244 МБ, API-ключ и интернет для чтения не нужны."
+            text = "Основной голос встроен в BOOKVOICE: Piper на русском языке. Он работает офлайн, не требует Яндекса, стороннего TTS-приложения или аккаунта. Модель хранится внутри приложения."
             textSize = 12f
+            setLineSpacing(dp(3).toFloat(), 1.0f)
             setTextColor(0xFFAAB6C5.toInt())
-        }, margin(top = 10, bottom = 6))
-        panel.addView(playerButton(
-            if (ruVoiceInstalled) "Настроить голоса RuVoice" else "Установить RuVoice · Silero"
-        ) {
-            if (ruVoiceInstalled) {
-                try {
-                    startActivity(Intent("android.speech.tts.engine.CONFIGURE_ENGINE").setPackage(ruVoicePackage))
-                } catch (_: Exception) {
-                    startActivity(Intent("com.android.settings.TTS_SETTINGS"))
-                }
-            } else {
-                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
-                    "https://github.com/kost-t-human/ruvoice-tts/releases/download/v1.1.7/ruvoice-tts-1.1.7.apk"
-                )))
-            }
-        }, margin(top = 4, bottom = 8))
+        }, margin(top = 10, bottom = 8))
 
         val speed = SeekBar(this).apply {
             max = 70
@@ -567,7 +543,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("Сохранить") { _, _ ->
                 val rate = 0.65f + speed.progress / 100f
                 prefs.edit().putFloat(PlaybackService.KEY_SPEED, rate).apply()
-                toast("Настройки сохранены. Для Silero установи RuVoice, если он ещё не установлен.")
+                toast("Настройки скорости сохранены.")
             }
             .setNegativeButton("Отмена", null)
             .show()
