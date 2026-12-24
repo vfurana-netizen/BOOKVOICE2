@@ -45,9 +45,9 @@ object BookImporter {
         when (ext) {
             "fb2" -> {
                 val source = decodeText(bytes)
-                val coverId = Regex("(?is)<coverpage[^>]*>.*?<image[^>]+(?:href|l:href)=[\\"']#([^\\"']+)").find(source)?.groupValues?.get(1)
+                val coverId = Regex("""(?is)<coverpage[^>]*>.*?href=[^#]*#([^"'\\s>]+)""").find(source)?.groupValues?.get(1)
                 val binary = if (coverId != null) {
-                    Regex("(?is)<binary[^>]*\\\\bid=[\\"']" + Regex.escape(coverId) + "[\\"'][^>]*>(.*?)</binary>").find(source)?.groupValues?.get(1)
+                    Regex("""(?is)<binary[^>]*id=[^>]*\${Regex.escape(coverId)}[^>]*>(.*?)</binary>""").find(source)?.groupValues?.get(1)
                 } else null
                 binary?.let { android.util.Base64.decode(it.filterNot { ch -> ch.isWhitespace() }, android.util.Base64.DEFAULT) }
             }
