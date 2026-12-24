@@ -34,6 +34,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var libraryScroll: ScrollView
     private lateinit var mainScroll: ScrollView
     private lateinit var statusView: TextView
+    private lateinit var libraryInfoView: TextView
     private lateinit var seekBar: SeekBar
     private lateinit var elapsedView: TextView
     private lateinit var remainingView: TextView
@@ -234,11 +235,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
         page.addView(playerButton("＋   Добавить книги") { chooseBooks() },
             LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(10) })
-        statusView = TextView(this).apply {
+        libraryInfoView = TextView(this).apply {
             text = "FB2 · EPUB · TXT · PDF · DOCX · HTML · RTF"
             textSize = 11f; setTextColor(0xFF77777F.toInt())
         }
-        page.addView(statusView, margin(top = 10, bottom = 16))
+        page.addView(libraryInfoView, margin(top = 10, bottom = 16))
         libraryGrid = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
         page.addView(libraryGrid, LinearLayout.LayoutParams(-1, -2))
         page.addView(TextView(this).apply {
@@ -743,7 +744,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         renderLibrary()
         if (importedCount > 0) libraryScroll.visibility = android.view.View.VISIBLE
-        statusView.text = "Добавлено: " + importedCount + " из " + uris.size +
+        libraryInfoView.text = "Добавлено: " + importedCount + " из " + uris.size +
             if (errors.isEmpty()) " • библиотека обновлена" else " • ошибок: " + errors.size
         if (importedCount > 0) toast("Добавлено книг: " + importedCount)
         if (errors.isNotEmpty()) AlertDialog.Builder(this).setTitle("Некоторые файлы не импортированы")
