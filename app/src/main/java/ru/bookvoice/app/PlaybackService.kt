@@ -41,6 +41,7 @@ class PlaybackService : Service() {
         const val KEY_BOOK_ID = "current_book_id"
         const val KEY_SPEED = "speech_speed"
         const val KEY_PLAYING = "playing"
+        const val KEY_STOPPED = "stopped"
         // Kept for compatibility with the legacy settings screen code.
         const val KEY_TTS_ENGINE = "tts_engine_package"
         const val KEY_TTS_VOICE = "tts_voice_name"
@@ -99,6 +100,7 @@ class PlaybackService : Service() {
     }
 
     private fun startOrResume() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_STOPPED, false).apply()
         pendingPlay = true
         val book = File(filesDir, "current_book.txt")
         if (chunks.isEmpty()) {
@@ -577,7 +579,8 @@ class PlaybackService : Service() {
         audioTrack = null
         releaseCloudPlayer()
         runCatching { ruVoiceTts?.stop() }
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, false).apply()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean(KEY_PLAYING, false).putBoolean(KEY_STOPPED, false).apply()
         updateWidget()
         stopForeground(STOP_FOREGROUND_DETACH)
         updateNotification("Пауза")
@@ -637,7 +640,8 @@ class PlaybackService : Service() {
         audioTrack = null
         releaseCloudPlayer()
         runCatching { ruVoiceTts?.stop() }
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, false).apply()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean(KEY_PLAYING, false).putBoolean(KEY_STOPPED, true).apply()
         stopForeground(STOP_FOREGROUND_REMOVE)
         updateWidget()
         stopSelf()
