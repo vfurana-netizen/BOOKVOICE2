@@ -297,6 +297,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(20), dp(12), dp(20), dp(14))
             setBackgroundColor(0xFF101827.toInt())
         }
+        lateinit var dialog: android.app.Dialog
         val topBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val pageLabel = TextView(this).apply {
             textSize = 14f
@@ -304,7 +305,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
         }
         topBar.addView(pageLabel, LinearLayout.LayoutParams(0, dp(48), 1f))
-        topBar.addView(playerButton("Закрыть") { dialogDismiss() }, LinearLayout.LayoutParams(dp(104), dp(42)))
+        topBar.addView(playerButton("Закрыть") { dialog.dismiss() }, LinearLayout.LayoutParams(dp(104), dp(42)))
         
         val pageText = TextView(this).apply {
             textSize = 20f
@@ -324,7 +325,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             progressTintList = android.content.res.ColorStateList.valueOf(0xFF61C9B8.toInt())
             thumbTintList = android.content.res.ColorStateList.valueOf(0xFF8CE0D2.toInt())
         }
-        lateinit var dialog: android.app.Dialog
         fun renderPage(page: Int) {
             selected = page.coerceIn(0, displayChunks.lastIndex)
             pageLabel.text = "СТРАНИЦА  ${selected + 1} / ${displayChunks.size}"
