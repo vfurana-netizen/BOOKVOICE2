@@ -597,6 +597,7 @@ class PlaybackService : Service() {
         if (chunks.isEmpty()) {
             val file = File(filesDir, "current_book.txt")
             if (!file.exists()) return
+            baseCharOffset = 0
             chunks = splitForTts(file.readText(Charsets.UTF_8), CHUNK_LIMIT)
         }
         if (chunks.isEmpty()) return
