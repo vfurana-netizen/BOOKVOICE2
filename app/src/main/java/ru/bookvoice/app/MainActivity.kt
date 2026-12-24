@@ -145,7 +145,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } else {
             coverFrame.addView(TextView(this).apply {
                 text = if (selectedBook != null) {
-                    monogram(selectedBook.title) + "\\n\\n" + selectedBook.title
+                    monogram(selectedBook.title) + "\n\n" + selectedBook.title
                 } else "ОБЛОЖКА КНИГИ"
                 textSize = 21f
                 gravity = Gravity.CENTER
