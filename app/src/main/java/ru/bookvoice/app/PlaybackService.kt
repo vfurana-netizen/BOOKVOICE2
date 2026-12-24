@@ -708,6 +708,9 @@ class PlaybackService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        // Persist the active book checkpoint before the service is torn down,
+        // for example when the user selects another book from the library.
+        runCatching { if (chunks.isNotEmpty()) savePlaybackPosition() }
         serviceDestroyed = true
         pendingPlay = false
         mark("SERVICE_DESTROYED")
