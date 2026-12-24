@@ -131,13 +131,6 @@ class PlaybackService : Service() {
             mark("BOOK_CHUNKED", "chars=${text.length} chunks=${chunks.size} offset=$baseCharOffset")
         }
 
-        if (isRuVoiceInstalled() && !ruVoiceUnavailable) {
-            pendingPlay = true
-            paused = false
-            if (ruVoiceReady) speakRuVoiceCurrent() else initializeRuVoice()
-            return
-        }
-
         if (engine != null) {
             pendingPlay = false
             speakCurrent()
