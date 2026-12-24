@@ -236,10 +236,16 @@ class PlaybackService : Service() {
                                 val completedToken = utteranceId?.substringBefore(":")?.toIntOrNull() ?: return
                                 mainHandler.post {
                                     if (completedToken == playbackToken && !paused && !serviceDestroyed) {
+                                        val completedText = chunks.getOrNull(index).orEmpty()
                                         index++
                                         savePlaybackPosition()
                                         updateWidget()
-                                        if (index < chunks.size) speakRuVoiceCurrent() else stopPlayback()
+                                        if (index < chunks.size) {
+                                            val delay = pauseAfterChunkMs(completedText)
+                                            if (delay > 0L) mainHandler.postDelayed({
+                                                if (completedToken == playbackToken && !paused && !serviceDestroyed) speakRuVoiceCurrent()
+                                            }, delay) else speakRuVoiceCurrent()
+                                        } else stopPlayback()
                                     }
                                 }
                             }
@@ -336,18 +342,35 @@ class PlaybackService : Service() {
         if (text.isBlank()) return emptyList()
         val result = mutableListOf<String>()
         var remaining = text.trim()
+        val sentenceMarks = charArrayOf('.', '!', '?', '…', ';', ':', '\n', '\r')
         while (remaining.isNotEmpty()) {
             if (remaining.length <= limit) {
                 result.add(remaining)
                 break
             }
-            var cut = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', '…', '\n', ';', ':'), limit)
-            if (cut < limit / 2) cut = remaining.lastIndexOf(' ', limit)
-            if (cut < limit / 2) cut = limit
-            result.add(remaining.substring(0, cut).trim())
-            remaining = remaining.substring(cut).trimStart()
+            val punctuationIndex = remaining.lastIndexOfAny(sentenceMarks, limit.coerceAtMost(remaining.lastIndex))
+            val endExclusive = if (punctuationIndex >= limit / 2) {
+                // Keep punctuation in the spoken chunk. Previously it was left at the
+                // beginning of the next chunk, so the voice often ignored sentence endings.
+                punctuationIndex + 1
+            } else {
+                val spaceIndex = remaining.lastIndexOf(' ', limit)
+                if (spaceIndex >= limit / 2) spaceIndex else limit
+            }.coerceIn(1, remaining.length)
+            result.add(remaining.substring(0, endExclusive).trim())
+            remaining = remaining.substring(endExclusive).trimStart()
         }
         return result.filter { it.isNotBlank() }
+    }
+
+    private fun pauseAfterChunkMs(text: String): Long {
+        return when (text.trimEnd().lastOrNull()) {
+            '!', '?', '…' -> 480L
+            '.' -> 340L
+            ';', ':' -> 230L
+            ',' -> 140L
+            else -> 0L
+        }
     }
 
     private fun speakCurrent() {
@@ -438,10 +461,16 @@ class PlaybackService : Service() {
                 if (token == playbackToken) {
                     mainHandler.post {
                         if (token == playbackToken && !paused) {
+                            val completedText = chunks.getOrNull(index).orEmpty()
                             index++
                             savePlaybackPosition()
                             updateWidget()
-                            if (index < chunks.size) speakCurrent() else stopPlayback()
+                            if (index < chunks.size) {
+                                val delay = pauseAfterChunkMs(completedText)
+                                if (delay > 0L) mainHandler.postDelayed({
+                                    if (token == playbackToken && !paused && !serviceDestroyed) speakCurrent()
+                                }, delay) else speakCurrent()
+                            } else stopPlayback()
                         }
                     }
                 }
