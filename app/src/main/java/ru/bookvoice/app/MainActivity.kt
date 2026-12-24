@@ -112,7 +112,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         player.addView(currentView, margin(top = 7, bottom = 4))
         player.addView(TextView(this).apply {
-            text = "ТЕКСТ И ВОСПРОИЗВЕДЕНИЕ"
+            text = "ТЕКСТ И ВОСПРОИЗВЕДЕНИЕ  ·  BOOKVOICE"
             textSize = 10f; letterSpacing = 0.12f
             setTextColor(0xFF9DB9E7.toInt())
         }, margin(bottom = 10))
