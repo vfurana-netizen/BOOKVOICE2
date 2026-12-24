@@ -149,7 +149,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (totalPages > 0) {
                         val targetPage = ((bar?.progress ?: 0) * totalPages / 1000).coerceIn(0, totalPages - 1)
                         val fullText = java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8)
-                        val pages = splitTextForDisplay(fullText, 700)
+                        val pages = splitTextForDisplay(fullText, 420)
                         val targetChar = pageStartChar(fullText, pages, targetPage)
                         val intent = Intent(this@MainActivity, PlaybackService::class.java)
                             .setAction(PlaybackService.ACTION_SEEK_CHAR)
@@ -275,16 +275,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (source.isBlank()) return emptyList()
         val result = mutableListOf<String>()
         var remaining = source.trim()
+        val sentenceMarks = charArrayOf('.', '!', '?', '…', ';', ':', '\n', '\r')
+
         while (remaining.isNotEmpty()) {
             if (remaining.length <= limit) {
                 result.add(remaining)
                 break
             }
-            var cut = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', '…', '\n', ';', ':'), limit)
-            if (cut < limit / 2) cut = remaining.lastIndexOf(' ', limit)
-            if (cut < limit / 2) cut = limit
-            result.add(remaining.substring(0, cut).trim())
-            remaining = remaining.substring(cut).trimStart()
+            val punctuationIndex = remaining.lastIndexOfAny(
+                sentenceMarks,
+                limit.coerceAtMost(remaining.lastIndex)
+            )
+            val endExclusive = if (punctuationIndex >= limit / 2) {
+                punctuationIndex + 1
+            } else {
+                val spaceIndex = remaining.lastIndexOf(' ', limit)
+                if (spaceIndex >= limit / 2) spaceIndex else limit
+            }.coerceIn(1, remaining.length)
+
+            result.add(remaining.substring(0, endExclusive).trim())
+            remaining = remaining.substring(endExclusive).trimStart()
         }
         return result.filter { it.isNotBlank() }
     }
@@ -292,7 +302,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showReadingPage() {
         val fullText = runCatching { java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8) }.getOrNull()
         if (fullText.isNullOrBlank()) { toast("Сначала выбери книгу"); return }
-        val displayChunks = splitTextForDisplay(fullText, 700)
+        val displayChunks = splitTextForDisplay(fullText, 420)
         if (displayChunks.isEmpty()) { toast("В книге нет текста"); return }
 
         val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
@@ -557,7 +567,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val text = runCatching {
             java.io.File(filesDir, "current_book.txt").takeIf { it.exists() }?.readText(Charsets.UTF_8).orEmpty()
         }.getOrDefault("")
-        return splitTextForDisplay(text, 700).size
+        return splitTextForDisplay(text, 420).size
     }
 
     private fun pageStartChar(text: String, pages: List<String>, page: Int): Int {
@@ -576,7 +586,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val text = runCatching {
             java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8)
         }.getOrDefault("")
-        val pages = splitTextForDisplay(text, 700)
+        val pages = splitTextForDisplay(text, 420)
         if (pages.isEmpty()) return 0
         var searchFrom = 0
         pages.forEachIndexed { page, chunk ->
