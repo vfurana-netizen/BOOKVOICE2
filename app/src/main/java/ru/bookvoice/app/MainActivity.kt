@@ -337,10 +337,50 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             progressTintList = android.content.res.ColorStateList.valueOf(0xFF61C9B8.toInt())
             thumbTintList = android.content.res.ColorStateList.valueOf(0xFF8CE0D2.toInt())
         }
+        var highlightedRange: Pair<Int, Int>? = null
+        fun highlightAt(absoluteChar: Int, scrollToText: Boolean = false) {
+            if (selected !in displayChunks.indices) return
+            val chunk = displayChunks[selected]
+            val pageStart = charForPage(selected)
+            val local = (absoluteChar - pageStart).coerceIn(0, chunk.length)
+            var start = local
+            while (start > 0 && chunk[start - 1] !in charArrayOf('.', '!', '?', '…', '\\n')) start--
+            while (start < chunk.length && chunk[start].isWhitespace()) start++
+            var end = local
+            while (end < chunk.length && chunk[end] !in charArrayOf('.', '!', '?', '…', '\\n')) end++
+            if (end < chunk.length) end++
+            if (end <= start) return
+            val range = start to end
+            if (highlightedRange == range && pageText.text is android.text.Spannable) return
+            val styled = android.text.SpannableString(chunk)
+            styled.setSpan(
+                android.text.style.BackgroundColorSpan(0xFF315B78.toInt()),
+                start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            styled.setSpan(
+                android.text.style.ForegroundColorSpan(0xFFFFFFFF.toInt()),
+                start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            styled.setSpan(
+                android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            pageText.text = styled
+            highlightedRange = range
+            if (scrollToText) {
+                pageText.post {
+                    val layout = pageText.layout ?: return@post
+                    val line = layout.getLineForOffset(start)
+                    val y = layout.getLineTop(line) - dp(80)
+                    scroller.smoothScrollTo(0, y.coerceAtLeast(0))
+                }
+            }
+        }
         fun renderPage(page: Int) {
             selected = page.coerceIn(0, displayChunks.lastIndex)
             pageLabel.text = "СТРАНИЦА  ${selected + 1} / ${displayChunks.size}"
             pageText.text = displayChunks[selected]
+            highlightedRange = null
             if (positionBar.progress != selected) positionBar.progress = selected
             scroller.scrollTo(0, 0)
         }
@@ -428,9 +468,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty() == bookId) {
                     val charPos = if (bookId.isNotBlank()) prefs.getInt("position_chars_$bookId", 0) else 0
                     val playbackPage = pageForChar(charPos)
-                    if (playbackPage != lastPlaybackPage) {
+                    val isPlaying = prefs.getBoolean(PlaybackService.KEY_PLAYING, false)
+                    if (isPlaying && playbackPage != lastPlaybackPage) {
                         lastPlaybackPage = playbackPage
                         renderPage(playbackPage)
+                        highlightAt(charPos, scrollToText = true)
+                    } else if (isPlaying && playbackPage == selected) {
+                        highlightAt(charPos, scrollToText = false)
                     }
                 }
                 pageLabel.postDelayed(this, 700)
