@@ -59,41 +59,81 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun buildScreen() {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFF0B1016.toInt()) }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFF050D20.toInt())
+        }
+        val mainContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(20))
+        }
+        val mainScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(mainContent)
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(12))
+        }
+        header.addView(playerButton("☰") { libraryScroll.visibility = android.view.View.VISIBLE; mainScroll.visibility = android.view.View.GONE },
+            LinearLayout.LayoutParams(dp(48), dp(46)))
+        header.addView(TextView(this).apply {
+            text = "◈  BOOKVOICE"
+            textSize = 23f
+            letterSpacing = 0.04f
+            typeface = android.graphics.Typeface.create("sans-serif-black", 0)
+            setTextColor(0xFFF4F8FF.toInt())
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(0, dp(50), 1f))
+        header.addView(playerButton("⚙") { showVoiceSettings() }, LinearLayout.LayoutParams(dp(48), dp(46)))
+        mainContent.addView(header)
+
         val player = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(14), dp(18), dp(14))
-            background = rounded(0xFF17212B.toInt(), dp(18), 0xFF2B3946.toInt())
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF142B56.toInt(), 0xFF0B1734.toInt(), 0xFF101D3C.toInt())
+            ).apply { cornerRadius = dp(24).toFloat(); setStroke(dp(1), 0xFF365B98.toInt()) }
+            elevation = dp(8).toFloat()
         }
         player.addView(TextView(this).apply {
-            text = "BOOKVOICE  ·  СЕЙЧАС ЧИТАЕМ"; textSize = 10f; letterSpacing = 0.12f; setTextColor(0xFFE2C18A.toInt())
+            text = "СЕЙЧАС ЧИТАЕМ"
+            textSize = 10f; letterSpacing = 0.18f
+            setTextColor(0xFF63C9FF.toInt())
         })
         currentView = TextView(this).apply {
-            text = "Выберите книгу из библиотеки"; textSize = 16f; maxLines = 2
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0); setTextColor(0xFFF4F0E8.toInt())
+            text = "Выберите книгу из библиотеки"
+            textSize = 23f; maxLines = 2
+            typeface = android.graphics.Typeface.create("sans-serif-bold", 0)
+            setTextColor(0xFFF5F8FF.toInt())
         }
-        player.addView(currentView, margin(top = 5, bottom = 8))
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        controls.addView(playerButton("▶  Пуск") { control(PlaybackService.ACTION_PLAY) }, LinearLayout.LayoutParams(0, dp(46), 1f))
-        controls.addView(playerButton("Ⅱ  Пауза") { control(PlaybackService.ACTION_PAUSE) }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(7) })
-        controls.addView(playerButton("■  Стоп") { control(PlaybackService.ACTION_STOP) }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(7) })
-        player.addView(controls)
-        val skipSmall = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        skipSmall.addView(playerButton("↶  10 сек") { skipPlayback(-10) }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        skipSmall.addView(playerButton("↷  10 сек") { skipPlayback(10) }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(7) })
-        player.addView(skipSmall, margin(top = 5))
-        val skipLarge = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        skipLarge.addView(playerButton("↶  1 мин") { skipPlayback(-60) }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        skipLarge.addView(playerButton("↷  1 мин") { skipPlayback(60) }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(7) })
-        player.addView(skipLarge, margin(top = 4, bottom = 3))
-        player.addView(playerButton("▤  Библиотека") {
-            libraryScroll.visibility = android.view.View.VISIBLE
-        }, margin(top = 8))
-        player.addView(playerButton("Aa  Страница чтения") { showReadingPage() },
-            LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
-        player.addView(playerButton("⚙  Настройки голоса и скорости") { showVoiceSettings() },
-            LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
+        player.addView(currentView, margin(top = 7, bottom = 4))
+        player.addView(TextView(this).apply {
+            text = "ТЕКСТ И ВОСПРОИЗВЕДЕНИЕ"
+            textSize = 10f; letterSpacing = 0.12f
+            setTextColor(0xFF9DB9E7.toInt())
+        }, margin(bottom = 10))
+
+        val textPreview = runCatching {
+            java.io.File(filesDir, "current_book.txt").takeIf { it.exists() }?.readText(Charsets.UTF_8)
+                ?.trim()?.take(230)
+        }.getOrNull().orEmpty()
+        player.addView(TextView(this).apply {
+            text = textPreview.ifBlank { "Текст выбранной книги появится здесь. Открой библиотеку и выбери книгу." }
+            textSize = 16f
+            setLineSpacing(dp(4).toFloat(), 1.04f)
+            maxLines = 5
+            setTextColor(0xFFE2EAF8.toInt())
+        }, margin(bottom = 14))
+
+        val seekPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         seekBar = SeekBar(this).apply {
             max = 1000
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFF19B8FF.toInt())
+            thumbTintList = android.content.res.ColorStateList.valueOf(0xFFE8F5FF.toInt())
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onStartTrackingTouch(bar: SeekBar?) { userSeeking = true }
                 override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) { }
@@ -110,51 +150,103 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             })
         }
-        player.addView(seekBar, margin(top = 3))
+        seekPanel.addView(seekBar)
         val timeRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        elapsedView = TextView(this).apply { text = "00:00"; textSize = 11f; setTextColor(0xFFB8C4CE.toInt()) }
-        remainingView = TextView(this).apply { text = "Осталось --:--  ·  Всего --:--"; textSize = 11f; setTextColor(0xFFB8C4CE.toInt()) }
+        elapsedView = TextView(this).apply { text = "00:00"; textSize = 12f; setTextColor(0xFFD8E8FF.toInt()) }
+        remainingView = TextView(this).apply { text = "Осталось --:-- · Всего --:--"; textSize = 11f; setTextColor(0xFF9DB1D0.toInt()); gravity = Gravity.END }
         timeRow.addView(elapsedView)
-        timeRow.addView(remainingView, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(12) })
-        player.addView(timeRow)
-        root.addView(player, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), dp(10), dp(12), dp(8)) })
+        timeRow.addView(remainingView, LinearLayout.LayoutParams(0, -2, 1f))
+        seekPanel.addView(timeRow)
+        player.addView(seekPanel, margin(bottom = 12))
+
+        val skipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        skipRow.addView(playerButton("◀◀  1 мин") { skipPlayback(-60) }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        skipRow.addView(playerButton("◀  10 сек") { skipPlayback(-10) }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(6) })
+        skipRow.addView(playerButton("10 сек  ▶") { skipPlayback(10) }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(6) })
+        skipRow.addView(playerButton("1 мин  ▶▶") { skipPlayback(60) }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(6) })
+        player.addView(skipRow, margin(bottom = 12))
+
+        player.addView(playerButton("▶   ВОСПРОИЗВЕСТИ", true) { control(PlaybackService.ACTION_PLAY) },
+            LinearLayout.LayoutParams(-1, dp(62)).apply { bottomMargin = dp(8) })
+        val secondary = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        secondary.addView(playerButton("Ⅱ  Пауза") { control(PlaybackService.ACTION_PAUSE) }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        secondary.addView(playerButton("■  Стоп") { control(PlaybackService.ACTION_STOP) }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(8) })
+        player.addView(secondary)
+        mainContent.addView(player)
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(12), 0, dp(12))
+        }
+        actions.addView(playerButton("▤  Библиотека") {
+            libraryScroll.visibility = android.view.View.VISIBLE
+            mainScroll.visibility = android.view.View.GONE
+        }, LinearLayout.LayoutParams(0, dp(54), 1f))
+        actions.addView(playerButton("Aa  Читать") { showReadingPage() },
+            LinearLayout.LayoutParams(0, dp(54), 1f).apply { leftMargin = dp(8) })
+        mainContent.addView(actions)
+
+        val voicePanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = rounded(0xFF101F3D.toInt(), dp(18), 0xFF294B7D.toInt())
+        }
+        voicePanel.addView(TextView(this).apply {
+            text = "◉  ГОЛОС И ДВИЖОК"
+            textSize = 10f; letterSpacing = 0.14f; setTextColor(0xFF62C9FF.toInt())
+        })
+        voicePanel.addView(playerButton("Настроить RuVoice / Silero и скорость  ›") { showVoiceSettings() },
+            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(7) })
+        voicePanel.addView(TextView(this).apply {
+            text = "Piper · резервный офлайн-движок"
+            textSize = 12f; setTextColor(0xFFB8C9E4.toInt())
+        }, margin(top = 5))
+        mainContent.addView(voicePanel)
+        statusView = TextView(this).apply {
+            text = "Готово к чтению"
+            textSize = 11f; setTextColor(0xFF8299BC.toInt())
+            setPadding(dp(4), dp(10), dp(4), dp(4))
+        }
+        mainContent.addView(statusView)
+        root.addView(mainScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         page = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(28)); setBackgroundColor(0xFF0B1016.toInt())
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(28))
+            setBackgroundColor(0xFF071329.toInt())
         }
         libraryScroll = ScrollView(this).apply { isFillViewport = true; addView(page); visibility = android.view.View.GONE }
         val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         heading.addView(TextView(this).apply {
-            text = "Моя библиотека"; textSize = 22f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0); setTextColor(0xFFF4F0E8.toInt())
-        }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        countView = TextView(this).apply { textSize = 12f; setTextColor(0xFF9BAAB7.toInt()) }
+            text = "Моя библиотека"; textSize = 24f
+            typeface = android.graphics.Typeface.create("sans-serif-bold", 0)
+            setTextColor(0xFFF4F8FF.toInt())
+        }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        countView = TextView(this).apply { textSize = 12f; setTextColor(0xFF91B8E8.toInt()) }
         heading.addView(countView)
         page.addView(heading)
         page.addView(playerButton("←  Вернуться к плееру") {
             libraryScroll.visibility = android.view.View.GONE
-        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(5) })
-        page.addView(Button(this).apply {
-            text = "＋   Добавить книги"; textSize = 15f; isAllCaps = false
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-            setTextColor(0xFF111820.toInt()); background = rounded(0xFFE2C18A.toInt(), dp(15)); setOnClickListener { chooseBooks() }
-        }, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(8) })
+            mainScroll.visibility = android.view.View.VISIBLE
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
+        page.addView(playerButton("＋   Добавить книги") { chooseBooks() },
+            LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(10) })
         statusView = TextView(this).apply {
-            text = "Выбирай сразу несколько книг: FB2, EPUB, TXT, PDF, DOCX, HTML, RTF"
-            textSize = 11f; setTextColor(0xFF8999A8.toInt())
+            text = "FB2 · EPUB · TXT · PDF · DOCX · HTML · RTF"
+            textSize = 11f; setTextColor(0xFF8EA5C8.toInt())
         }
-        page.addView(statusView, margin(top = 9, bottom = 16))
+        page.addView(statusView, margin(top = 10, bottom = 16))
         libraryGrid = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
         page.addView(libraryGrid, LinearLayout.LayoutParams(-1, -2))
-        page.addView(playerButton("Голос: Руслан · офлайн") { showVoiceSettings() },
-            LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(18) })
         page.addView(TextView(this).apply {
-            text = "ОФЛАЙН-ЧТЕНИЕ  ·  БЕЗ РЕКЛАМЫ"; textSize = 9f; letterSpacing = 0.12f
-            gravity = Gravity.CENTER; setTextColor(0xFF637484.toInt())
+            text = "BOOKVOICE  ·  ОФЛАЙН-ЧТЕНИЕ"
+            textSize = 9f; letterSpacing = 0.16f; gravity = Gravity.CENTER
+            setTextColor(0xFF607DA8.toInt())
         }, margin(top = 22))
         root.addView(libraryScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
-        progressHandler.removeCallbacks(progressTick); progressHandler.post(progressTick)
+        progressHandler.removeCallbacks(progressTick)
+        progressHandler.post(progressTick)
     }
 
     private fun splitTextForDisplay(source: String, limit: Int): List<String> {
@@ -707,9 +799,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     } catch (_: Exception) { null }
 
-    private fun playerButton(label: String, action: () -> Unit) = Button(this).apply {
-        text = label; textSize = 12f; isAllCaps = false; setTextColor(0xFFE8EDF2.toInt())
-        background = rounded(0xFF202B36.toInt(), dp(13)); setOnClickListener { action() }
+    private fun playerButton(label: String, primary: Boolean = false, action: () -> Unit) = Button(this).apply {
+        text = label
+        textSize = if (primary) 16f else 12f
+        isAllCaps = false
+        typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+        setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFFEAF3FF.toInt())
+        background = if (primary) {
+            android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0xFF087BFA.toInt(), 0xFF12BFFF.toInt(), 0xFF075CE5.toInt())
+            ).apply { cornerRadius = dp(22).toFloat(); setStroke(dp(1), 0xFF8DDCFF.toInt()) }
+        } else {
+            android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF243E68.toInt(), 0xFF101F3C.toInt())
+            ).apply { cornerRadius = dp(16).toFloat(); setStroke(dp(1), 0xFF4169A2.toInt()) }
+        }
+        elevation = dp(if (primary) 7 else 3).toFloat()
+        minHeight = dp(42)
+        setPadding(dp(8), dp(4), dp(8), dp(4))
+        setOnClickListener { action() }
     }
 
     private fun skipPlayback(seconds: Int) {
