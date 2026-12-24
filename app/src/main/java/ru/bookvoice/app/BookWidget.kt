@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
+import java.io.File
 
 class BookWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -15,11 +16,14 @@ class BookWidget : AppWidgetProvider() {
         val stopped = prefs.getBoolean(PlaybackService.KEY_STOPPED, false)
         val bookId = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
         val book = BookLibrary.all(context).firstOrNull { it.id == bookId }
+        val savedChars = if (bookId.isNotBlank()) prefs.getInt("position_chars_$bookId", 0) else 0
+        val totalChars = book?.let { File(context.filesDir, it.textFile).takeIf { file -> file.isFile }?.length()?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() } ?: 0
+        val progress = if (totalChars > 0) ((savedChars.coerceIn(0, totalChars) * 100L) / totalChars).toInt() else 0
 
         ids.forEach { id ->
             val views = RemoteViews(context.packageName, R.layout.book_widget)
             val coverBitmap = book?.coverFile?.let { fileName ->
-                val file = java.io.File(context.filesDir, fileName)
+                val file = File(context.filesDir, fileName)
                 if (file.exists()) runCatching {
                     android.graphics.BitmapFactory.decodeFile(file.absolutePath)
                 }.getOrNull() else null
@@ -33,12 +37,18 @@ class BookWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_cover_fallback, android.view.View.VISIBLE)
             }
 
-            val symbol = when {
-                playing -> "Ⅱ"
-                stopped -> "■"
-                else -> "▶"
-            }
-            views.setTextViewText(R.id.widget_state_icon, symbol)
+            views.setTextViewText(R.id.widget_book_title, book?.title ?: "BOOKVOICE")
+            views.setTextViewText(R.id.widget_book_author, book?.author ?: "Выберите книгу")
+            views.setTextViewText(R.id.widget_play_status, when {
+                playing -> "СЕЙЧАС ЧИТАЕТ"
+                stopped -> "ВОСПРОИЗВЕДЕНИЕ ОСТАНОВЛЕНО"
+                book != null -> "ГОТОВО К ЧТЕНИЮ"
+                else -> "ВАША БИБЛИОТЕКА"
+            })
+            views.setProgressBar(R.id.widget_progress, 100, progress, false)
+            views.setTextViewText(R.id.widget_progress_text, if (totalChars > 0) "$progress%" else "—")
+            views.setTextViewText(R.id.widget_state_icon, if (playing) "Ⅱ" else "▶")
+
             val action = Intent(context, PlaybackService::class.java).setAction(
                 if (playing) PlaybackService.ACTION_PAUSE else PlaybackService.ACTION_PLAY
             )
