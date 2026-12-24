@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
+import kotlin.math.roundToInt
 
 class BookWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -15,7 +16,12 @@ class BookWidget : AppWidgetProvider() {
         val bookId = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
         val book = BookLibrary.all(context).firstOrNull { it.id == bookId }
         val title = book?.title ?: prefs.getString("current_book_title", null) ?: "Выберите книгу"
-        val author = book?.author ?: "BOOKVOICE · русская озвучка"
+
+        val progress = if (book != null) {
+            val totalChars = runCatching { BookLibrary.loadText(context, book).length }.getOrDefault(0)
+            val currentChars = prefs.getInt("position_chars_$bookId", 0)
+            if (totalChars > 0) (currentChars.toFloat() / totalChars * 100f).roundToInt().coerceIn(0, 100) else 0
+        } else 0
 
         ids.forEach { id ->
             val views = RemoteViews(context.packageName, R.layout.book_widget)
@@ -31,12 +37,20 @@ class BookWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_cover_image, android.view.View.GONE)
                 views.setViewVisibility(R.id.widget_cover_fallback, android.view.View.VISIBLE)
             }
+
             views.setTextViewText(R.id.widget_title, title)
-            views.setTextViewText(R.id.widget_author, author)
-            views.setTextViewText(R.id.widget_state, if (playing) "СЕЙЧАС ЧИТАЕТ" else if (book == null) "ГОТОВ К РАБОТЕ" else "НА ПАУЗЕ")
+            views.setTextViewText(
+                R.id.widget_state,
+                when {
+                    playing -> "ЧИТАЕТ · $progress%"
+                    book == null -> "ГОТОВ К ЧТЕНИЮ"
+                    else -> "ПАУЗА · $progress%"
+                }
+            )
             views.setTextViewText(R.id.widget_button, if (playing) "Ⅱ" else "▶")
             views.setViewVisibility(R.id.widget_activity, if (playing) android.view.View.VISIBLE else android.view.View.INVISIBLE)
             views.setViewVisibility(R.id.widget_wave, if (playing) android.view.View.VISIBLE else android.view.View.INVISIBLE)
+            views.setProgressBar(R.id.widget_progress, 100, progress, false)
 
             val action = Intent(context, PlaybackService::class.java).setAction(PlaybackService.ACTION_TOGGLE)
             val pending = PendingIntent.getService(
