@@ -1,5 +1,5 @@
 name: Android APK
-# Build only on demand. Commits are not APK releases.
+# Pushes run verification builds. Releases require the persistent signing key.
 
 on:
   push:
@@ -70,7 +70,7 @@ jobs:
           mkdir -p /tmp/sherpa-native
           tar -xjf /tmp/sherpa-onnx-android.tar.bz2 -C /tmp/sherpa-native
           mkdir -p /tmp/sherpa-onnx/android/SherpaOnnxAar/sherpa_onnx/src/main/jniLibs/arm64-v8a
-          find /tmp/sherpa-native -type f -path '*/arm64-v8a/*.so' -exec cp -v {} /tmp/sherpa-onnx/android/SherpaOnnxAar/sherpa_onnx/src/main/jniLibs/arm64-v8a/ \\;
+          find /tmp/sherpa-native -type f -path '*/arm64-v8a/*.so' -exec cp -v {} /tmp/sherpa-onnx/android/SherpaOnnxAar/sherpa_onnx/src/main/jniLibs/arm64-v8a/ +
           test -s /tmp/sherpa-onnx/android/SherpaOnnxAar/sherpa_onnx/src/main/jniLibs/arm64-v8a/libsherpa-onnx-jni.so
           cd /tmp/sherpa-onnx/android/SherpaOnnxAar
           ./gradlew :sherpa_onnx:assembleRelease --stacktrace
