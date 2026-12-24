@@ -1,9 +1,7 @@
 name: Android APK
-# BOOKVOICE 0.16.8 library navigation fix build
+# Build only on demand. Commits are not APK releases.
 
 on:
-  push:
-    branches: [ "main" ]
   workflow_dispatch:
 
 permissions:
@@ -37,7 +35,7 @@ jobs:
           mkdir -p /tmp/sherpa-native
           tar -xjf /tmp/sherpa-onnx-android.tar.bz2 -C /tmp/sherpa-native
           mkdir -p /tmp/sherpa-onnx/android/SherpaOnnxAar/sherpa_onnx/src/main/jniLibs/arm64-v8a
-          find /tmp/sherpa-native -type f -path '*/arm64-v8a/*.so' -exec cp -v {} /tmp/sherpa-onnx/android/SherpaOnnxAar/sherpa_onnx/src/main/jniLibs/arm64-v8a/ \;
+          find /tmp/sherpa-native -type f -path '*/arm64-v8a/*.so' -exec cp -v {} /tmp/sherpa-onnx/android/SherpaOnnxAar/sherpa_onnx/src/main/jniLibs/arm64-v8a/ \\;
           test -s /tmp/sherpa-onnx/android/SherpaOnnxAar/sherpa_onnx/src/main/jniLibs/arm64-v8a/libsherpa-onnx-jni.so
           cd /tmp/sherpa-onnx/android/SherpaOnnxAar
           ./gradlew :sherpa_onnx:assembleRelease --stacktrace
@@ -57,6 +55,12 @@ jobs:
           test -s app/src/main/assets/tts-model/ru_RU-ruslan-medium.onnx
           test -s app/src/main/assets/tts-model/tokens.txt
           test -d app/src/main/assets/tts-model/espeak-ng-data
+
+      - name: Run unit tests and Android lint
+        uses: gradle/gradle-build-action@v3
+        with:
+          gradle-version: "8.9"
+          arguments: testDebugUnitTest lintDebug --stacktrace
 
       - name: Build debug APK
         uses: gradle/gradle-build-action@v3
