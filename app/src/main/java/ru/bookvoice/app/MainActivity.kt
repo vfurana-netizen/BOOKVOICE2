@@ -317,7 +317,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(14))
-            setBackgroundColor(0xFF101824.toInt())
+            background = GlassSurfaceDrawable(0xFF101824.toInt(), 0f, 0x557F9DBE)
         }
         lateinit var dialog: android.app.Dialog
         val topBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -456,8 +456,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             window.setBackgroundDrawableResource(android.R.color.transparent)
             window.setLayout(-1, -1)
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-            window.statusBarColor = 0xFF101827.toInt()
-            window.navigationBarColor = 0xFF101827.toInt()
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window.setDimAmount(0.24f)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                window.attributes = window.attributes.apply { blurBehindRadius = dp(28) }
+            }
             androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
             ViewCompat.setOnApplyWindowInsetsListener(panel) { view, insets ->
                 val bars = insets.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
