@@ -32,6 +32,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var currentView: TextView
     private lateinit var libraryGrid: GridLayout
     private lateinit var libraryScroll: ScrollView
+    private lateinit var mainScroll: ScrollView
     private lateinit var statusView: TextView
     private lateinit var seekBar: SeekBar
     private lateinit var elapsedView: TextView
@@ -69,7 +70,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(20))
         }
-        val mainScroll = ScrollView(this).apply {
+        mainScroll = ScrollView(this).apply {
             isFillViewport = true
             addView(mainContent)
         }
@@ -683,7 +684,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .putBoolean(PlaybackService.KEY_PLAYING, false)
                 .apply()
             currentView.text = book.title
+            // Selecting a book must return to the player; hiding the library alone
+            // leaves both root screens hidden and produces a blank window.
             libraryScroll.visibility = android.view.View.GONE
+            mainScroll.visibility = android.view.View.VISIBLE
+            mainScroll.post { mainScroll.scrollTo(0, 0) }
             BookWidget.refresh(this)
             statusView.text = "Выбрана книга «" + book.title + "» • " + text.length + " символов"
             toast(if (savedPosition > 0) "Продолжение с сохранённого места" else "Книга готова к чтению")
