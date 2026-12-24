@@ -29,8 +29,10 @@ class PlaybackService : Service() {
         const val ACTION_TOGGLE = "ru.bookvoice.app.TOGGLE"
         const val ACTION_STOP = "ru.bookvoice.app.STOP"
         const val ACTION_SEEK = "ru.bookvoice.app.SEEK"
+        const val ACTION_SEEK_CHAR = "ru.bookvoice.app.SEEK_CHAR"
         const val ACTION_SKIP = "ru.bookvoice.app.SKIP"
         const val EXTRA_SEEK_INDEX = "seek_index"
+        const val EXTRA_SEEK_CHAR = "seek_char"
         const val EXTRA_SKIP_SECONDS = "skip_seconds"
         const val CHANNEL = "bookvoice_playback"
         const val NOTIFICATION_ID = 71
@@ -44,7 +46,7 @@ class PlaybackService : Service() {
         const val KEY_TTS_VOICE = "tts_voice_name"
         private const val MODEL_ASSET_DIR = "tts-model"
         private const val MODEL_DIR_NAME = "tts-model"
-        private const val CHUNK_LIMIT = 700
+        private const val CHUNK_LIMIT = 420
         private const val RUVOICE_PACKAGE = "ru.kost.ruvoice"
     }
 
@@ -88,6 +90,7 @@ class PlaybackService : Service() {
             ACTION_PAUSE -> pause()
             ACTION_STOP -> stopPlayback()
             ACTION_SEEK -> seekTo(intent.getIntExtra(EXTRA_SEEK_INDEX, 0))
+            ACTION_SEEK_CHAR -> seekToChar(intent.getIntExtra(EXTRA_SEEK_CHAR, 0))
             ACTION_SKIP -> skipBySeconds(intent.getIntExtra(EXTRA_SKIP_SECONDS, 0))
             ACTION_TOGGLE -> if (paused) startOrResume() else pause()
             ACTION_PLAY, null -> startOrResume()
@@ -371,7 +374,7 @@ class PlaybackService : Service() {
                         sid = 0,
                         speed = getSharedPreferences(PREFS, MODE_PRIVATE)
                             .getFloat(KEY_SPEED, 0.92f).coerceIn(0.65f, 1.35f),
-                        silenceScale = 0.75f
+                        silenceScale = 1.15f
                     )
                 )
                 if (token != playbackToken) return@execute
@@ -547,6 +550,32 @@ class PlaybackService : Service() {
         updateWidget()
         stopForeground(STOP_FOREGROUND_DETACH)
         updateNotification("Пауза")
+    }
+
+    private fun seekToChar(targetChar: Int) {
+        val file = File(filesDir, "current_book.txt")
+        if (!file.exists()) return
+        val fullText = runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return
+        val shouldResume = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_PLAYING, false)
+        playbackToken++
+        audioTrack?.let { runCatching { it.pause(); it.flush(); it.release() } }
+        audioTrack = null
+        releaseCloudPlayer()
+        runCatching { ruVoiceTts?.stop() }
+        baseCharOffset = targetChar.coerceIn(0, fullText.length)
+        chunks = splitForTts(fullText.substring(baseCharOffset), CHUNK_LIMIT)
+        index = 0
+        chunkStartedAtMs = 0L
+        savePlaybackPosition()
+        if (shouldResume && chunks.isNotEmpty()) {
+            paused = false
+            startOrResume()
+        } else {
+            paused = true
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, false).apply()
+        }
+        updateWidget()
+        mark("SEEK_CHAR", "targetChar=$baseCharOffset")
     }
 
     private fun seekTo(target: Int) {
