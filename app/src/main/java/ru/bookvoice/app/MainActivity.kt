@@ -7,7 +7,6 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.Gravity
-import android.widget.Button
 import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -65,7 +64,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun buildScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF0B111B.toInt())
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF101A2B.toInt(), 0xFF080D17.toInt(), 0xFF111827.toInt())
+            )
         }
         val mainContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1048,28 +1050,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     } catch (_: Exception) { null }
 
-    private fun playerButton(label: String, primary: Boolean = false, action: () -> Unit) = Button(this).apply {
+    private fun playerButton(label: String, primary: Boolean = false, action: () -> Unit) = TextView(this).apply {
         text = label
-        textSize = if (primary) 16f else 13f
-        isAllCaps = false
+        textSize = if (primary) 15f else 13f
+        gravity = Gravity.CENTER
+        includeFontPadding = false
         typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-        setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFFE7EDF5.toInt())
-        background = if (primary) {
-            android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFF477DFF.toInt())
-                cornerRadius = dp(24).toFloat()
-            }
-        } else {
-            android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFF202B3A.toInt())
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), 0xFF334155.toInt())
-            }
+        setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFFEAF0FA.toInt())
+        val shape = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            if (primary) intArrayOf(0xFF6B9BFF.toInt(), 0xFF356FE8.toInt())
+            else intArrayOf(0xB83A4A60.toInt(), 0x99202D40.toInt())
+        ).apply {
+            cornerRadius = dp(if (primary) 23 else 19).toFloat()
+            setStroke(dp(1), if (primary) 0x99B9D2FF.toInt() else 0x55DCE9FF.toInt())
         }
-        elevation = dp(if (primary) 2 else 1).toFloat()
+        val mask = android.graphics.drawable.GradientDrawable().apply {
+            setColor(android.graphics.Color.WHITE)
+            cornerRadius = dp(if (primary) 23 else 19).toFloat()
+        }
+        background = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x44FFFFFF), shape, mask
+        )
+        elevation = dp(if (primary) 5 else 3).toFloat()
         minHeight = dp(42)
-        setPadding(dp(8), dp(4), dp(8), dp(4))
-        setOnClickListener { action() }
+        setPadding(dp(10), dp(5), dp(10), dp(5))
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { animate().scaleX(0.985f).scaleY(0.985f).setDuration(70).withEndAction {
+            animate().scaleX(1f).scaleY(1f).setDuration(110).start()
+        }.start(); action() }
     }
 
     private fun skipPlayback(seconds: Int) {
@@ -1114,9 +1124,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         topMargin = dp(top); bottomMargin = dp(bottom)
     }
     private fun rounded(color: Int, radius: Int, stroke: Int? = null) =
-        android.graphics.drawable.GradientDrawable().apply {
-            setColor(color); cornerRadius = radius.toFloat()
-            if (stroke != null) setStroke(dp(1), stroke)
+        android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                android.graphics.Color.argb(202, android.graphics.Color.red(color), android.graphics.Color.green(color), android.graphics.Color.blue(color)),
+                android.graphics.Color.argb(174, android.graphics.Color.red(color), android.graphics.Color.green(color), android.graphics.Color.blue(color))
+            )
+        ).apply {
+            cornerRadius = radius.toFloat()
+            setStroke(dp(1), stroke ?: 0x55D9E8FF)
         }
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 }
