@@ -143,13 +143,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) { }
                 override fun onStopTrackingTouch(bar: SeekBar?) {
                     userSeeking = false
-                    val totalChunks = getCurrentChunkCount()
-                    if (totalChunks > 0) {
-                        val target = ((bar?.progress ?: 0) * totalChunks / 1000).coerceIn(0, totalChunks - 1)
+                    val totalPages = getCurrentChunkCount()
+                    if (totalPages > 0) {
+                        val targetPage = ((bar?.progress ?: 0) * totalPages / 1000).coerceIn(0, totalPages - 1)
+                        val targetChar = splitTextForDisplay(
+                            java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8), 700
+                        ).take(targetPage).sumOf { it.length + 1 }
                         val intent = Intent(this@MainActivity, PlaybackService::class.java)
-                            .setAction(PlaybackService.ACTION_SEEK).putExtra(PlaybackService.EXTRA_SEEK_INDEX, target)
+                            .setAction(PlaybackService.ACTION_SEEK_CHAR)
+                            .putExtra(PlaybackService.EXTRA_SEEK_CHAR, targetChar)
                         try { if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent) }
-                        catch (_: Exception) { toast("Не удалось перемотать книгу") }
+                        catch (_: Exception) { toast("Не удалось перейти к странице") }
                     }
                 }
             })
@@ -164,10 +168,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         player.addView(seekPanel, margin(bottom = 12))
 
         val skipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        skipRow.addView(playerButton("◀◀  1 мин") { skipPlayback(-60) }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        skipRow.addView(playerButton("◀  10 сек") { skipPlayback(-10) }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(6) })
-        skipRow.addView(playerButton("10 сек  ▶") { skipPlayback(10) }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(6) })
-        skipRow.addView(playerButton("1 мин  ▶▶") { skipPlayback(60) }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(6) })
+        skipRow.addView(playerButton("↶  10 сек") { skipPlayback(-10) }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        skipRow.addView(playerButton("10 сек  ↷") { skipPlayback(10) }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(8) })
         player.addView(skipRow, margin(bottom = 12))
 
         player.addView(playerButton("▶   ВОСПРОИЗВЕСТИ", true) { control(PlaybackService.ACTION_PLAY) },
@@ -414,10 +416,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(8) })
 
         val audioControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        audioControls.addView(playerButton("−10 сек") { skipPlayback(-10) }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        audioControls.addView(playerButton("+10 сек") { skipPlayback(10) }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(5) })
-        audioControls.addView(playerButton("−1 мин") { skipPlayback(-60) }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(5) })
-        audioControls.addView(playerButton("+1 мин") { skipPlayback(60) }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(5) })
+        audioControls.addView(playerButton("↶  10 сек") { skipPlayback(-10) }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        audioControls.addView(playerButton("10 сек  ↷") { skipPlayback(10) }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(6) })
 
         panel.addView(topBar)
         panel.addView(audioControls, margin(top = 4, bottom = 8))
@@ -576,6 +576,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return splitTextForDisplay(text, 700).size
     }
 
+    private fun pageIndexForChar(charPosition: Int, pageCount: Int): Int {
+        val text = runCatching {
+            java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8)
+        }.getOrDefault("")
+        val pages = splitTextForDisplay(text, 700)
+        if (pages.isEmpty()) return 0
+        var offset = 0
+        pages.forEachIndexed { page, chunk ->
+            if (charPosition <= offset + chunk.length) return page
+            offset += chunk.length + 1
+        }
+        return pages.lastIndex.coerceAtMost(pageCount - 1)
+    }
+
     private fun formatTime(seconds: Long): String {
         val safe = seconds.coerceAtLeast(0)
         val hours = safe / 3600
@@ -599,12 +613,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val bookId = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
         val storedPosition = if (bookId.isNotBlank()) prefs.getInt("position_" + bookId, prefs.getInt(PlaybackService.KEY_POSITION, 0))
             else prefs.getInt(PlaybackService.KEY_POSITION, 0)
-        val position = storedPosition.coerceIn(0, chunks)
-        val totalSeconds = (length / 900.0 * 60.0).toLong().coerceAtLeast(1)
-        val elapsed = (totalSeconds * position / chunks).toLong()
-        if (!userSeeking) seekBar.progress = (position * 1000 / chunks).coerceIn(0, 1000)
-        elapsedView.text = formatTime(elapsed)
-        remainingView.text = "Осталось " + formatTime(totalSeconds - elapsed) + "  ·  Всего " + formatTime(totalSeconds)
+        val charPosition = if (bookId.isNotBlank())
+            prefs.getInt("position_chars_" + bookId, 0).coerceIn(0, length)
+            else 0
+        val pageIndex = pageIndexForChar(charPosition, chunks).coerceIn(0, chunks - 1)
+        if (!userSeeking) seekBar.progress = (pageIndex * 1000 / chunks).coerceIn(0, 1000)
+        elapsedView.text = "Страница " + (pageIndex + 1)
+        remainingView.text = "из $chunks"
     }
 
     private fun renderLibrary() {
