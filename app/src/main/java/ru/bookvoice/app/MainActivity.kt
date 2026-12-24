@@ -99,16 +99,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val player = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF142B56.toInt(), 0xFF0B1734.toInt(), 0xFF101D3C.toInt())
-            ).apply { cornerRadius = dp(24).toFloat(); setStroke(dp(1), 0xFF365B98.toInt()) }
-            elevation = dp(8).toFloat()
+            background = rounded(0xFFFFFFFF.toInt(), dp(26), 0xFFE7E7EB.toInt())
+            elevation = dp(2).toFloat()
         }
         player.addView(TextView(this).apply {
             text = "СЕЙЧАС ЧИТАЕМ"
             textSize = 10f; letterSpacing = 0.18f
-            setTextColor(0xFF63C9FF.toInt())
+            setTextColor(0xFF77777F.toInt())
         })
         currentView = TextView(this).apply {
             text = "Выберите книгу из библиотеки"
@@ -138,8 +135,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val seekPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         seekBar = SeekBar(this).apply {
             max = 1000
-            progressTintList = android.content.res.ColorStateList.valueOf(0xFF19B8FF.toInt())
-            thumbTintList = android.content.res.ColorStateList.valueOf(0xFFE8F5FF.toInt())
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFF087CFA.toInt())
+            thumbTintList = android.content.res.ColorStateList.valueOf(0xFF087CFA.toInt())
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onStartTrackingTouch(bar: SeekBar?) { userSeeking = true }
                 override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) { }
@@ -195,17 +192,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val voicePanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(13), dp(14), dp(13))
-            background = rounded(0xFF101F3D.toInt(), dp(18), 0xFF294B7D.toInt())
+            background = rounded(0xFFFFFFFF.toInt(), dp(22), 0xFFE7E7EB.toInt())
         }
         voicePanel.addView(TextView(this).apply {
-            text = "◉  ГОЛОС И ДВИЖОК"
-            textSize = 10f; letterSpacing = 0.14f; setTextColor(0xFF62C9FF.toInt())
+            text = "ГОЛОС И ДВИЖОК"
+            textSize = 10f; letterSpacing = 0.14f; setTextColor(0xFF77777F.toInt())
         })
         voicePanel.addView(playerButton("Настроить RuVoice / Silero и скорость  ›") { showVoiceSettings() },
             LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(7) })
         voicePanel.addView(TextView(this).apply {
             text = "Piper · резервный офлайн-движок"
-            textSize = 12f; setTextColor(0xFF6D6D75.toInt())
+            textSize = 12f; setTextColor(0xFF77777F.toInt())
         }, margin(top = 5))
         mainContent.addView(voicePanel)
         statusView = TextView(this).apply {
@@ -228,7 +225,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             typeface = android.graphics.Typeface.create("sans-serif-bold", 0)
             setTextColor(0xFF17171A.toInt())
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        countView = TextView(this).apply { textSize = 12f; setTextColor(0xFF91B8E8.toInt()) }
+        countView = TextView(this).apply { textSize = 12f; setTextColor(0xFF77777F.toInt()) }
         heading.addView(countView)
         page.addView(heading)
         page.addView(playerButton("←  На главную") {
@@ -239,7 +236,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(10) })
         statusView = TextView(this).apply {
             text = "FB2 · EPUB · TXT · PDF · DOCX · HTML · RTF"
-            textSize = 11f; setTextColor(0xFF8EA5C8.toInt())
+            textSize = 11f; setTextColor(0xFF77777F.toInt())
         }
         page.addView(statusView, margin(top = 10, bottom = 16))
         libraryGrid = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
@@ -247,7 +244,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(TextView(this).apply {
             text = "BOOKVOICE  ·  ОФЛАЙН-ЧТЕНИЕ"
             textSize = 9f; letterSpacing = 0.16f; gravity = Gravity.CENTER
-            setTextColor(0xFF607DA8.toInt())
+            setTextColor(0xFF85858D.toInt())
         }, margin(top = 22))
         root.addView(libraryScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         // Apply system-bar insets ourselves so content never sits beneath the status/navigation bars.
