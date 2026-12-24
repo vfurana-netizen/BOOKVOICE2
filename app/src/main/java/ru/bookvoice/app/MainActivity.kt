@@ -282,14 +282,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
         val bookId = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
+        val pageRanges = TextChunker.split(fullText, 420)
         fun pageForChar(charPos: Int): Int {
-            var searchFrom = 0
-            displayChunks.forEachIndexed { page, chunk ->
-                val found = fullText.indexOf(chunk, searchFrom)
-                if (found < 0 || charPos < found + chunk.length) return page
-                searchFrom = found + chunk.length
-            }
-            return displayChunks.lastIndex
+            if (pageRanges.isEmpty()) return 0
+            val position = charPos.coerceIn(0, fullText.length)
+            val page = pageRanges.indexOfFirst { position < it.end }
+            return if (page >= 0) page else pageRanges.lastIndex
         }
         fun charForPage(page: Int): Int = pageStartChar(fullText, displayChunks, page)
 
