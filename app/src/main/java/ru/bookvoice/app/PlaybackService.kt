@@ -218,7 +218,24 @@ class PlaybackService : Service() {
         ruVoiceInitializing = true
         mark("ONLINE_TTS_INIT")
         try {
-            ruVoiceTts = TextToSpeech(this, { status ->
+            val voicePrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+            val selectedEngine = voicePrefs.getString(KEY_TTS_ENGINE, "").orEmpty()
+            ruVoiceTts = if (selectedEngine.isBlank()) {
+                TextToSpeech(this, { status ->
+                    onOnlineTtsInitialized(status)
+                })
+            } else {
+                TextToSpeech(this, { status ->
+                    onOnlineTtsInitialized(status)
+                }, selectedEngine)
+            }
+        } catch (e: Throwable) {
+            ruVoiceInitializing = false
+            showSpeechError("Онлайн-озвучка недоступна: ${e.localizedMessage ?: e.javaClass.simpleName}")
+        }
+    }
+
+    private fun onOnlineTtsInitialized(status: Int) {
                 ruVoiceInitializing = false
                 val tts = ruVoiceTts
                 if (status != TextToSpeech.SUCCESS || tts == null) {
@@ -232,11 +249,21 @@ class PlaybackService : Service() {
                     showSpeechError("В онлайн-движке нет русского языка. Установи русский голос в настройках TTS телефона.")
                     return@TextToSpeech
                 }
-                val onlineVoice = tts.voices.orEmpty()
-                    .filter { it.locale.language.equals("ru", ignoreCase = true) && it.isNetworkConnectionRequired }
+                val availableRussianVoices = tts.voices.orEmpty()
+                    .filter { it.locale.language.equals("ru", ignoreCase = true) }
+                val savedVoiceName = getSharedPreferences(PREFS, MODE_PRIVATE)
+                    .getString(KEY_TTS_VOICE, "").orEmpty()
+                val onlineVoice = availableRussianVoices.firstOrNull {
+                    it.name == savedVoiceName && it.isNetworkConnectionRequired
+                } ?: availableRussianVoices
+                    .filter { it.isNetworkConnectionRequired }
                     .maxByOrNull { it.quality }
                 if (onlineVoice == null) {
-                    showSpeechError("Онлайн-русский голос не найден. Нужен TTS-движок телефона с русским сетевым голосом.")
+                    val chosen = availableRussianVoices.firstOrNull { it.name == savedVoiceName }
+                    val detail = if (chosen != null) " Выбранный голос «${chosen.name}» работает офлайн." else
+                        " Установи русский сетевой голос или выбери другой TTS-движок."
+                    mark("ONLINE_TTS_NO_NETWORK_VOICE", "engine=${selectedEngine} available=${availableRussianVoices.map { it.name }}")
+                    showSpeechError("В выбранном TTS-движке нет русского онлайн-голоса." + detail)
                     return@TextToSpeech
                 }
                 val voiceResult = runCatching { tts.voice = onlineVoice }.isSuccess
@@ -275,13 +302,8 @@ class PlaybackService : Service() {
                     }
                 })
                 ruVoiceReady = true
-                mark("ONLINE_TTS_READY", "voice=${onlineVoice.name}")
+                mark("ONLINE_TTS_READY", "engine=${selectedEngine} voice=${onlineVoice.name}")
                 if (pendingPlay && !paused) speakOnlineCurrent()
-            }, null)
-        } catch (e: Throwable) {
-            ruVoiceInitializing = false
-            showSpeechError("Онлайн-озвучка недоступна: ${e.localizedMessage ?: e.javaClass.simpleName}")
-        }
     }
 
     private fun speakOnlineCurrent() {
