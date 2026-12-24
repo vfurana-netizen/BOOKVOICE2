@@ -25,103 +25,27 @@
             android:text="B"
             android:textColor="#F0D7AA"
             android:textStyle="bold"
-            android:textSize="48sp"
+            android:textSize="42sp"
             android:fontFamily="serif" />
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="BOOKVOICE"
-            android:textColor="#C6D9F4"
-            android:textSize="9sp"
-            android:letterSpacing="0.16" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:gravity="bottom"
-        android:padding="9dp"
-        android:background="#B5000A1B">
-
-        <TextView
-            android:id="@+id/widget_title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Выберите книгу"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:shadowColor="#99000000"
-            android:shadowRadius="4"
-            android:shadowDx="0"
-            android:shadowDy="1" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <ProgressBar
-                android:id="@+id/widget_activity"
-                style="?android:attr/progressBarStyleSmall"
-                android:layout_width="12dp"
-                android:layout_height="12dp"
-                android:indeterminate="true"
-                android:indeterminateTint="#62D0FF"
-                android:visibility="invisible" />
-            <TextView
-                android:id="@+id/widget_state"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:text="ГОТОВ К ЧТЕНИЮ"
-                android:textColor="#9EDFFF"
-                android:textSize="8sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.06" />
-            <TextView
-                android:id="@+id/widget_wave"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:text="▂ ▅ ▃ ▇"
-                android:textColor="#53C7FF"
-                android:textSize="9sp"
-                android:visibility="invisible" />
-        </LinearLayout>
-
-        <ProgressBar
-            android:id="@+id/widget_progress"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent"
-            android:layout_height="4dp"
-            android:layout_marginTop="6dp"
-            android:max="100"
-            android:progress="0"
-            android:progressTint="#46C7FF"
-            android:progressBackgroundTint="#668AA7C8" />
     </LinearLayout>
 
     <FrameLayout
         android:id="@+id/widget_play_surface"
-        android:layout_width="42dp"
-        android:layout_height="42dp"
-        android:layout_gravity="top|end"
-        android:layout_margin="7dp"
-        android:background="#E51C9FE8"
-        android:elevation="4dp">
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:foregroundGravity="center"
+        android:background="@android:color/transparent">
         <TextView
-            android:id="@+id/widget_button"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:id="@+id/widget_state_icon"
+            android:layout_width="62dp"
+            android:layout_height="62dp"
+            android:layout_gravity="center"
             android:gravity="center"
+            android:background="@drawable/book_widget_overlay"
             android:text="▶"
-            android:textColor="#FFFFFF"
-            android:textSize="21sp"
-            android:textStyle="bold" />
+            android:textColor="#EEFFFFFF"
+            android:textSize="34sp"
+            android:textStyle="bold"
+            android:elevation="5dp" />
     </FrameLayout>
 </FrameLayout>
