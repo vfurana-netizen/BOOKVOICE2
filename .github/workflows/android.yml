@@ -45,6 +45,8 @@ jobs:
           test -n "$KEY_PASSWORD" || { echo "Missing BOOKVOICE_KEY_PASSWORD secret"; exit 1; }
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/bookvoice-release.jks"
           test -s "$RUNNER_TEMP/bookvoice-release.jks"
+          keytool -list -v -keystore "$RUNNER_TEMP/bookvoice-release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > "$RUNNER_TEMP/bookvoice-signing-certificate.txt"
+          grep -E "SHA256:" "$RUNNER_TEMP/bookvoice-signing-certificate.txt"
           echo "BOOKVOICE_KEYSTORE_PATH=$RUNNER_TEMP/bookvoice-release.jks" >> "$GITHUB_ENV"
           echo "BOOKVOICE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           echo "BOOKVOICE_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
