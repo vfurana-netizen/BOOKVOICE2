@@ -176,72 +176,81 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun showReadingPage() {
-        val text = runCatching { java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8) }.getOrNull()
-        if (text.isNullOrBlank()) {
-            toast("Сначала выбери книгу")
-            return
-        }
-        val chunks = splitTextForDisplay(text, 700)
+        val fullText = runCatching { java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8) }.getOrNull()
+        if (fullText.isNullOrBlank()) { toast("Сначала выбери книгу"); return }
+        val displayChunks = splitTextForDisplay(fullText, 700)
+        if (displayChunks.isEmpty()) { toast("В книге нет текста"); return }
         val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
         val bookId = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
-        val saved = if (bookId.isNotBlank()) prefs.getInt("position_" + bookId, prefs.getInt(PlaybackService.KEY_POSITION, 0))
-            else prefs.getInt(PlaybackService.KEY_POSITION, 0)
-        var selected = saved.coerceIn(0, chunks.lastIndex)
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(10), dp(18), dp(8))
+        fun pageForChar(charPos: Int): Int {
+            var offset = 0
+            displayChunks.forEachIndexed { i, chunk ->
+                if (charPos <= offset + chunk.length) return i
+                offset += chunk.length + 1
+            }
+            return displayChunks.lastIndex
         }
-        val pageLabel = TextView(this).apply {
-            textSize = 13f
-            setTextColor(0xFFE2C18A.toInt())
-        }
+        fun charForPage(page: Int): Int = displayChunks.take(page.coerceIn(0, displayChunks.lastIndex))
+            .sumOf { it.length + 1 }.coerceIn(0, fullText.length)
+        val savedChars = if (bookId.isNotBlank()) prefs.getInt("position_chars_$bookId", 0) else 0
+        var selected = pageForChar(savedChars)
+        var userDragging = false
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
+        val pageLabel = TextView(this).apply { textSize = 13f; setTextColor(0xFFE2C18A.toInt()) }
         val pageText = TextView(this).apply {
-            textSize = 18f
-            setTextColor(0xFFF4F0E8.toInt())
-            setLineSpacing(dp(5).toFloat(), 1.0f)
+            textSize = 18f; setTextColor(0xFFF4F0E8.toInt()); setLineSpacing(dp(6).toFloat(), 1.05f)
             textIsSelectable = true
         }
-        val scroller = ScrollView(this)
-        scroller.addView(pageText)
-        val positionBar = SeekBar(this).apply {
-            max = chunks.lastIndex
-            progress = selected
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onStartTrackingTouch(bar: SeekBar?) {}
-                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    if (fromUser) {
-                        selected = progress
-                        pageLabel.text = "Фрагмент " + (selected + 1) + " из " + chunks.size
-                        pageText.text = chunks[selected]
-                        scroller.scrollTo(0, 0)
-                    }
-                }
-                override fun onStopTrackingTouch(bar: SeekBar?) {}
-            })
+        val scroller = ScrollView(this).apply { isFillViewport = true; addView(pageText) }
+        val positionBar = SeekBar(this).apply { max = displayChunks.lastIndex; progress = selected }
+        fun renderPage(page: Int) {
+            selected = page.coerceIn(0, displayChunks.lastIndex)
+            pageLabel.text = "Страница ${selected + 1} из ${displayChunks.size}"
+            pageText.text = displayChunks[selected]
+            if (positionBar.progress != selected) positionBar.progress = selected
+            scroller.scrollTo(0, 0)
         }
-        fun refreshPage() {
-            pageLabel.text = "Фрагмент " + (selected + 1) + " из " + chunks.size
-            pageText.text = chunks[selected]
-        }
-        refreshPage()
+        positionBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onStartTrackingTouch(bar: SeekBar?) { userDragging = true }
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) { if (fromUser) renderPage(progress) }
+            override fun onStopTrackingTouch(bar: SeekBar?) { userDragging = false }
+        })
+        val navigation = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        navigation.addView(playerButton("↶ 10 сек") { skipPlayback(-10) }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        navigation.addView(playerButton("↷ 10 сек") { skipPlayback(10) }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(5) })
+        navigation.addView(playerButton("↶ 1 мин") { skipPlayback(-60) }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(5) })
+        navigation.addView(playerButton("↷ 1 мин") { skipPlayback(60) }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(5) })
+        renderPage(selected)
         panel.addView(pageLabel)
-        panel.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(8) })
+        panel.addView(navigation, margin(top = 5, bottom = 5))
+        panel.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(4) })
         panel.addView(positionBar)
-        AlertDialog.Builder(this)
-            .setTitle("Текст книги")
-            .setView(panel)
-            .setNegativeButton("Закрыть", null)
-            .setPositiveButton("Перейти сюда") { _, _ ->
-                val intent = Intent(this, PlaybackService::class.java)
-                    .setAction(PlaybackService.ACTION_SEEK)
-                    .putExtra(PlaybackService.EXTRA_SEEK_INDEX, selected)
+        val dialog = AlertDialog.Builder(this).setTitle("Текст книги").setView(panel)
+            .setNegativeButton("Закрыть", null).setPositiveButton("Перейти сюда", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val intent = Intent(this, PlaybackService::class.java).setAction(PlaybackService.ACTION_SEEK_CHAR)
+                    .putExtra(PlaybackService.EXTRA_SEEK_CHAR, charForPage(selected))
                 try {
                     if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-                    prefs.edit().putInt(PlaybackService.KEY_POSITION, selected)
-                        .apply { if (bookId.isNotBlank()) putInt("position_" + bookId, selected) }.apply()
-                } catch (_: Exception) { toast("Не удалось переместить позицию чтения") }
+                    dialog.dismiss()
+                } catch (_: Exception) { toast("Не удалось перейти к выбранной странице") }
             }
-            .show()
+        }
+        dialog.show()
+        val sync = object : Runnable {
+            override fun run() {
+                if (!dialog.isShowing) return
+                if (!userDragging && prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty() == bookId) {
+                    val charPos = if (bookId.isNotBlank()) prefs.getInt("position_chars_$bookId", 0) else 0
+                    val playbackPage = pageForChar(charPos)
+                    if (playbackPage != selected) renderPage(playbackPage)
+                }
+                pageLabel.postDelayed(this, 500)
+            }
+        }
+        pageLabel.post(sync)
+        dialog.setOnDismissListener { pageLabel.removeCallbacks(sync) }
     }
 
     private fun showVoiceSettings() {
