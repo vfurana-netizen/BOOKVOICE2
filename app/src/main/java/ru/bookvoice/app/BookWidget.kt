@@ -19,6 +19,18 @@ class BookWidget : AppWidgetProvider() {
 
         ids.forEach { id ->
             val views = RemoteViews(context.packageName, R.layout.book_widget)
+            val coverBitmap = book?.coverFile?.let { fileName ->
+                val file = java.io.File(context.filesDir, fileName)
+                if (file.exists()) runCatching { android.graphics.BitmapFactory.decodeFile(file.absolutePath) }.getOrNull() else null
+            }
+            if (coverBitmap != null) {
+                views.setImageViewBitmap(R.id.widget_cover_image, coverBitmap)
+                views.setViewVisibility(R.id.widget_cover_image, android.view.View.VISIBLE)
+                views.setViewVisibility(R.id.widget_cover_fallback, android.view.View.GONE)
+            } else {
+                views.setViewVisibility(R.id.widget_cover_image, android.view.View.GONE)
+                views.setViewVisibility(R.id.widget_cover_fallback, android.view.View.VISIBLE)
+            }
             views.setTextViewText(R.id.widget_title, title)
             views.setTextViewText(R.id.widget_author, author)
             views.setTextViewText(R.id.widget_state, if (playing) "СЕЙЧАС ЧИТАЕТ" else if (book == null) "ГОТОВ К РАБОТЕ" else "НА ПАУЗЕ")
