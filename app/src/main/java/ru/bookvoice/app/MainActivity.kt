@@ -146,9 +146,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val totalPages = getCurrentChunkCount()
                     if (totalPages > 0) {
                         val targetPage = ((bar?.progress ?: 0) * totalPages / 1000).coerceIn(0, totalPages - 1)
-                        val targetChar = splitTextForDisplay(
-                            java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8), 700
-                        ).take(targetPage).sumOf { it.length + 1 }
+                        val fullText = java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8)
+                        val pages = splitTextForDisplay(fullText, 700)
+                        val targetChar = pageStartChar(fullText, pages, targetPage)
                         val intent = Intent(this@MainActivity, PlaybackService::class.java)
                             .setAction(PlaybackService.ACTION_SEEK_CHAR)
                             .putExtra(PlaybackService.EXTRA_SEEK_CHAR, targetChar)
@@ -303,8 +303,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             return displayChunks.lastIndex
         }
-        fun charForPage(page: Int): Int = displayChunks.take(page.coerceIn(0, displayChunks.lastIndex))
-            .sumOf { it.length + 1 }.coerceIn(0, fullText.length)
+        fun charForPage(page: Int): Int = pageStartChar(fullText, displayChunks, page)
 
         val savedChars = if (bookId.isNotBlank()) prefs.getInt("position_chars_$bookId", 0) else 0
         var selected = pageForChar(savedChars)
@@ -576,18 +575,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return splitTextForDisplay(text, 700).size
     }
 
+    private fun pageStartChar(text: String, pages: List<String>, page: Int): Int {
+        var searchFrom = 0
+        var start = 0
+        for (i in 0 until page.coerceIn(0, pages.size)) {
+            val found = text.indexOf(pages[i], searchFrom)
+            if (found < 0) return searchFrom.coerceIn(0, text.length)
+            start = found + pages[i].length
+            searchFrom = start
+        }
+        return if (page <= 0) 0 else start.coerceIn(0, text.length)
+    }
+
     private fun pageIndexForChar(charPosition: Int, pageCount: Int): Int {
         val text = runCatching {
             java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8)
         }.getOrDefault("")
         val pages = splitTextForDisplay(text, 700)
         if (pages.isEmpty()) return 0
-        var offset = 0
-        pages.forEachIndexed { page, chunk ->
-            if (charPosition <= offset + chunk.length) return page
-            offset += chunk.length + 1
-        }
-        return pages.lastIndex.coerceAtMost(pageCount - 1)
+        return pages.indices.lastOrNull { page ->
+            pageStartChar(text, pages, page) <= charPosition
+        }?.coerceAtMost(pageCount - 1) ?: 0
     }
 
     private fun updatePlayerProgress() {
