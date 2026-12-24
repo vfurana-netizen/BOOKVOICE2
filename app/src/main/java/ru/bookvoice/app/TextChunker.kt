@@ -1,54 +1,69 @@
 package ru.bookvoice.app
 
 /**
- * Splits book text into speech-sized phrases while preserving exact source offsets
- * and punctuation at the end of every phrase.
+ * Shared text splitting for the reader and speech engine.
+ * Each chunk keeps exact offsets into the original source string.
  */
 internal object TextChunker {
     data class Chunk(val text: String, val start: Int, val end: Int)
-
-    private val sentenceMarks = charArrayOf('.', '!', '?', '…', '。', '！', '？', '\n', '\r')
-    private val pauseMarks = charArrayOf(',', ';', ':', '،', '؛')
 
     fun split(source: String, limit: Int, baseOffset: Int = 0): List<Chunk> {
         require(limit > 0) { "limit must be positive" }
         if (source.isBlank()) return emptyList()
 
-        val result = mutableListOf<Chunk>()
         var cursor = 0
-        while (cursor < source.length && source[cursor].isWhitespace()) cursor++
+        var sourceEnd = source.length
+        while (cursor < sourceEnd && source[cursor].isWhitespace()) cursor++
+        while (sourceEnd > cursor && source[sourceEnd - 1].isWhitespace()) sourceEnd--
+        if (cursor >= sourceEnd) return emptyList()
 
-        while (cursor < source.length) {
-            val hardEnd = (cursor + limit).coerceAtMost(source.length)
-            var boundary = -1
+        val marks = charArrayOf('.', '!', '?', '…', ';', ':', '\n', '\r')
+        val result = mutableListOf<Chunk>()
 
-            // End each speech phrase at the first punctuation mark so commas,
-            // sentence endings and paragraph breaks all receive an audible pause.
-            for (i in cursor until hardEnd) {
-                if (sentenceMarks.any { it == source[i] } || pauseMarks.any { it == source[i] }) {
-                    boundary = i + 1
-                    break
+        while (cursor < sourceEnd) {
+            val remainingLength = sourceEnd - cursor
+            val rawEnd = if (remainingLength <= limit) {
+                sourceEnd
+            } else {
+                val searchEnd = (cursor + limit).coerceAtMost(sourceEnd - 1)
+                var punctuation = -1
+                for (i in searchEnd downTo cursor) {
+                    if (marks.any { it == source[i] }) {
+                        punctuation = i
+                        break
+                    }
                 }
-            }
-
-            // If punctuation is absent, keep whole words together.
-            if (boundary < 0) {
-                if (hardEnd == source.length) {
-                    boundary = source.length
+                if (punctuation >= cursor + limit / 2) {
+                    punctuation + 1
                 } else {
-                    val space = source.lastIndexOf(' ', hardEnd - 1).takeIf { it > cursor }
-                    boundary = space ?: hardEnd
+                    var space = -1
+                    for (i in searchEnd downTo cursor) {
+                        if (source[i] == ' ') {
+                            space = i
+                            break
+                        }
+                    }
+                    if (space >= cursor + limit / 2) space else cursor + limit
                 }
+            }.coerceIn(cursor + 1, sourceEnd)
+
+            var chunkStart = cursor
+            var chunkEnd = rawEnd
+            while (chunkStart < chunkEnd && source[chunkStart].isWhitespace()) chunkStart++
+            while (chunkEnd > chunkStart && source[chunkEnd - 1].isWhitespace()) chunkEnd--
+
+            if (chunkStart < chunkEnd) {
+                result.add(
+                    Chunk(
+                        text = source.substring(chunkStart, chunkEnd),
+                        start = baseOffset + chunkStart,
+                        end = baseOffset + chunkEnd
+                    )
+                )
             }
 
-            boundary = boundary.coerceIn(cursor + 1, source.length)
-            var end = boundary
-            while (end > cursor && source[end - 1].isWhitespace()) end--
-            if (end > cursor) {
-                result += Chunk(source.substring(cursor, end), baseOffset + cursor, baseOffset + end)
-            }
-            cursor = boundary
-            while (cursor < source.length && source[cursor].isWhitespace()) cursor++
+            cursor = rawEnd
+            while (cursor < sourceEnd && source[cursor].isWhitespace()) cursor++
         }
         return result
     }
