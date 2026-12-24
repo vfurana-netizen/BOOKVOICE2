@@ -137,10 +137,14 @@ object LibraryBackup {
             val oldPlaybackValues = decodePreferences(encodePreferences(playbackPrefs.all))
             val rollback = File(context.cacheDir, "bookvoice-rollback-${System.currentTimeMillis()}")
             if (!rollback.mkdirs()) error("Не удалось подготовить защитную копию")
+            var preserveRollback = false
             try {
-                context.filesDir.listFiles().orEmpty().filter { it.isFile && isUserDataFile(it.name) }.forEach { old ->
-                    old.copyTo(File(rollback, old.name), overwrite = true)
-                }
+                // Finish the safety snapshot before changing any live user data.
+                context.filesDir.listFiles().orEmpty()
+                    .filter { it.isFile && isUserDataFile(it.name) }
+                    .forEach { old ->
+                        old.copyTo(File(rollback, old.name), overwrite = true)
+                    }
                 try {
                     context.filesDir.listFiles().orEmpty()
                         .filter { it.isFile && isUserDataFile(it.name) }
@@ -151,14 +155,28 @@ object LibraryBackup {
                     writePreferences(libraryPrefs, libraryValues)
                     writePreferences(playbackPrefs, playbackValues)
                 } catch (failure: Throwable) {
-                    context.filesDir.listFiles().orEmpty().filter { it.isFile && isUserDataFile(it.name) }.forEach { it.delete() }
-                    rollback.listFiles().orEmpty().forEach { it.copyTo(File(context.filesDir, it.name), overwrite = true) }
-                    runCatching { writePreferences(libraryPrefs, oldLibraryValues) }
-                    runCatching { writePreferences(playbackPrefs, oldPlaybackValues) }
+                    try {
+                        context.filesDir.listFiles().orEmpty()
+                            .filter { it.isFile && isUserDataFile(it.name) }
+                            .forEach { if (!it.delete()) error("Не удалось очистить файл при откате: ${it.name}") }
+                        rollback.listFiles().orEmpty().forEach { saved ->
+                            saved.copyTo(File(context.filesDir, saved.name), overwrite = true)
+                        }
+                        writePreferences(libraryPrefs, oldLibraryValues)
+                        writePreferences(playbackPrefs, oldPlaybackValues)
+                    } catch (rollbackFailure: Throwable) {
+                        // Keep the recovery snapshot on disk if automatic rollback itself fails.
+                        preserveRollback = true
+                        failure.addSuppressed(rollbackFailure)
+                        throw IllegalStateException(
+                            "Восстановление прервано, защитная копия сохранена: ${rollback.absolutePath}",
+                            failure
+                        )
+                    }
                     throw failure
                 }
             } finally {
-                rollback.deleteRecursively()
+                if (!preserveRollback) rollback.deleteRecursively()
             }
         } finally {
             staged.deleteRecursively()
