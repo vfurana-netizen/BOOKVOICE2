@@ -236,7 +236,7 @@ class PlaybackService : Service() {
                     .filter { it.locale.language.equals("ru", ignoreCase = true) && it.isNetworkConnectionRequired }
                     .maxByOrNull { it.quality }
                 if (onlineVoice == null) {
-                            showSpeechError("Онлайн-русский голос не найден. Нужен TTS-движок телефона с русским сетевым голосом.")
+                    showSpeechError("Онлайн-русский голос не найден. Нужен TTS-движок телефона с русским сетевым голосом.")
                     return@TextToSpeech
                 }
                 val voiceResult = runCatching { tts.voice = onlineVoice }.isSuccess
