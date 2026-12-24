@@ -20,6 +20,8 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import java.util.Locale
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var voiceTestTts: TextToSpeech? = null
@@ -244,7 +246,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(0xFF607DA8.toInt())
         }, margin(top = 22))
         root.addView(libraryScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        // Apply system-bar insets ourselves so content never sits beneath the status/navigation bars.
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = 0xFF050D20.toInt()
+        window.navigationBarColor = 0xFF050D20.toInt()
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
+            view.setPadding(0, bars.top, 0, bars.bottom)
+            insets
+        }
         setContentView(root)
+        ViewCompat.requestApplyInsets(root)
         progressHandler.removeCallbacks(progressTick)
         progressHandler.post(progressTick)
     }
