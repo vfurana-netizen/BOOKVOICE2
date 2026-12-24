@@ -689,13 +689,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             stopService(Intent(this, PlaybackService::class.java))
             openFileOutput("current_book.txt", MODE_PRIVATE).use { it.write(text.toByteArray(Charsets.UTF_8)) }
-            val savedPositionRaw = prefs.getInt("position_" + book.id, 0)
-            val savedPosition = if (savedPositionRaw >= splitTextForDisplay(text, 700).size) 0 else savedPositionRaw
+            // PlaybackService stores its legacy position as 420-character TTS chunks,
+            // while the reader displays 700-character pages. Never compare those
+            // unrelated indexes: the per-book character offset is the source of truth.
+            val savedPosition = prefs.getInt("position_" + book.id, 0).coerceAtLeast(0)
+            val savedCharPosition = prefs.getInt("position_chars_" + book.id, 0).coerceIn(0, text.length)
             prefs.edit()
                 .putString(PlaybackService.KEY_BOOK_ID, book.id)
                 .putString("current_book_title", book.title)
-                .putInt(PlaybackService.KEY_POSITION, savedPosition)
+                .putInt(PlaybackService.KEY_POSITION, if (savedCharPosition > 0) 0 else savedPosition)
                 .putBoolean(PlaybackService.KEY_PLAYING, false)
+                .putBoolean(PlaybackService.KEY_STOPPED, false)
                 .apply()
             currentView.text = book.title
             // Selecting a book must return to the player; hiding the library alone
