@@ -1059,11 +1059,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFFEAF0FA.toInt())
         val shape = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-            if (primary) intArrayOf(0xFF6B9BFF.toInt(), 0xFF356FE8.toInt())
-            else intArrayOf(0xB83A4A60.toInt(), 0x99202D40.toInt())
+            if (primary) intArrayOf(0xDD78A9FF.toInt(), 0xB84B7FEF.toInt(), 0xCC2859C7.toInt())
+            else intArrayOf(0x806C829F.toInt(), 0x66384B66.toInt(), 0x80304460.toInt())
         ).apply {
             cornerRadius = dp(if (primary) 23 else 19).toFloat()
-            setStroke(dp(1), if (primary) 0x99B9D2FF.toInt() else 0x55DCE9FF.toInt())
+            setStroke(dp(1), if (primary) 0xCCDAE8FF.toInt() else 0x776F8AAE.toInt())
         }
         val mask = android.graphics.drawable.GradientDrawable().apply {
             setColor(android.graphics.Color.WHITE)
@@ -1127,12 +1127,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(
-                android.graphics.Color.argb(202, android.graphics.Color.red(color), android.graphics.Color.green(color), android.graphics.Color.blue(color)),
-                android.graphics.Color.argb(174, android.graphics.Color.red(color), android.graphics.Color.green(color), android.graphics.Color.blue(color))
+                android.graphics.Color.argb(116, android.graphics.Color.red(color), android.graphics.Color.green(color), android.graphics.Color.blue(color)),
+                android.graphics.Color.argb(82, android.graphics.Color.red(color), android.graphics.Color.green(color), android.graphics.Color.blue(color)),
+                android.graphics.Color.argb(104, android.graphics.Color.red(color), android.graphics.Color.green(color), android.graphics.Color.blue(color))
             )
         ).apply {
             cornerRadius = radius.toFloat()
-            setStroke(dp(1), stroke ?: 0x55D9E8FF)
+            setStroke(dp(1), stroke ?: 0x66D9E8FF)
         }
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 }
