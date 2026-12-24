@@ -226,7 +226,7 @@ class PlaybackService : Service() {
                 })
             } else {
                 TextToSpeech(this, { status ->
-                    onOnlineTtsInitialized(status)
+                    onOnlineTtsInitialized(status, selectedEngine)
                 }, selectedEngine)
             }
         } catch (e: Throwable) {
