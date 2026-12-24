@@ -20,6 +20,9 @@ object LibraryBackup {
     private const val PLAYBACK_PREFS = "bookvoice"
     private const val MANIFEST = "backup.json"
     private const val DATA_DIR = "data/"
+    private const val MAX_BACKUP_BYTES = 512L * 1024L * 1024L
+    private const val MAX_MANIFEST_BYTES = 4L * 1024L * 1024L
+    private const val MAX_ENTRIES = 10000
 
     fun export(context: Context, output: OutputStream) {
         val prefs = JSONObject().apply {
@@ -54,9 +57,13 @@ object LibraryBackup {
         if (!staged.mkdirs()) error("Не удалось подготовить восстановление")
         try {
             var manifest: JSONObject? = null
+            val seenEntries = linkedSetOf<String>()
+            var totalBytes = 0L
             ZipInputStream(input.buffered()).use { zip ->
                 var entry = zip.nextEntry
                 while (entry != null) {
+                    if (seenEntries.size >= MAX_ENTRIES) error("В архиве слишком много файлов")
+                    if (!seenEntries.add(entry.name)) error("В архиве повторяется элемент: ${entry.name}")
                     if (entry.isDirectory) {
                         zip.closeEntry()
                         entry = zip.nextEntry
@@ -65,7 +72,9 @@ object LibraryBackup {
                     when {
                         entry.name == MANIFEST -> {
                             if (manifest != null) error("В архиве повторяется манифест")
-                            manifest = JSONObject(zip.readBytes().toString(Charsets.UTF_8))
+                            val bytes = zip.readLimited(MAX_MANIFEST_BYTES)
+                            totalBytes += bytes.size
+                            manifest = JSONObject(bytes.toString(Charsets.UTF_8))
                         }
                         entry.name.startsWith(DATA_DIR) -> {
                             val name = entry.name.removePrefix(DATA_DIR)
@@ -73,7 +82,16 @@ object LibraryBackup {
                                 error("В архиве найден недопустимый файл")
                             }
                             val target = File(staged, name)
-                            target.outputStream().use { zip.copyTo(it) }
+                            target.outputStream().use { output ->
+                                val buffer = ByteArray(8192)
+                                while (true) {
+                                    val count = zip.read(buffer)
+                                    if (count < 0) break
+                                    totalBytes += count
+                                    if (totalBytes > MAX_BACKUP_BYTES) error("Резервная копия слишком большая")
+                                    output.write(buffer, 0, count)
+                                }
+                            }
                         }
                         else -> error("В архиве найден неизвестный элемент: ${entry.name}")
                     }
@@ -86,32 +104,79 @@ object LibraryBackup {
             if (data.optString("format") != "BOOKVOICE_BACKUP" || data.optInt("version") != 1) {
                 error("Формат резервной копии не поддерживается")
             }
-            val expectedFiles = data.optJSONArray("files") ?: JSONArray()
+            val expectedFiles = data.optJSONArray("files") ?: error("В манифесте нет списка файлов")
+            val expectedNames = linkedSetOf<String>()
             for (i in 0 until expectedFiles.length()) {
                 val name = expectedFiles.getString(i)
-                if (!isUserDataFile(name) || !File(staged, name).isFile) {
-                    error("В резервной копии отсутствует файл: $name")
+                if (!isUserDataFile(name) || !expectedNames.add(name) || !File(staged, name).isFile) {
+                    error("Список файлов в резервной копии повреждён: $name")
                 }
             }
+            val actualNames = seenEntries.filter { it.startsWith(DATA_DIR) }.map { it.removePrefix(DATA_DIR) }.toSet()
+            if (actualNames != expectedNames) error("Состав файлов архива не совпадает с манифестом")
             val prefs = data.optJSONObject("preferences") ?: error("В копии нет настроек")
             val libraryValues = decodePreferences(prefs.optJSONObject(LIBRARY_PREFS) ?: JSONObject())
             val libraryJson = libraryValues["books"] as? String ?: "[]"
-            org.json.JSONArray(libraryJson) // Validate library index before modifying current data.
+            val libraryIndex = JSONArray(libraryJson)
+            for (i in 0 until libraryIndex.length()) {
+                val book = libraryIndex.optJSONObject(i) ?: error("Повреждена запись книги в библиотеке")
+                val textName = book.optString("textFile")
+                val coverName = book.optString("coverFile")
+                if (!textName.matches(Regex("book_[0-9a-fA-F-]+\\\\.txt")) || !File(staged, textName).isFile) {
+                    error("В копии отсутствует текст книги: $textName")
+                }
+                if (coverName.isNotBlank() && (!isUserDataFile(coverName) || !File(staged, coverName).isFile)) {
+                    error("В копии отсутствует обложка: $coverName")
+                }
+            }
 
             val playbackValues = decodePreferences(prefs.optJSONObject(PLAYBACK_PREFS) ?: JSONObject())
-            // All archive contents have been validated. Replace only BOOKVOICE-owned files.
-            context.filesDir.listFiles().orEmpty()
-                .filter { it.isFile && isUserDataFile(it.name) }
-                .forEach { if (!it.delete()) error("Не удалось заменить файл ${it.name}") }
-            staged.listFiles().orEmpty().forEach { source ->
-                val target = File(context.filesDir, source.name)
-                source.copyTo(target, overwrite = true)
+            val libraryPrefs = context.getSharedPreferences(LIBRARY_PREFS, Context.MODE_PRIVATE)
+            val playbackPrefs = context.getSharedPreferences(PLAYBACK_PREFS, Context.MODE_PRIVATE)
+            val oldLibraryValues = decodePreferences(encodePreferences(libraryPrefs.all))
+            val oldPlaybackValues = decodePreferences(encodePreferences(playbackPrefs.all))
+            val rollback = File(context.cacheDir, "bookvoice-rollback-${System.currentTimeMillis()}")
+            if (!rollback.mkdirs()) error("Не удалось подготовить защитную копию")
+            try {
+                context.filesDir.listFiles().orEmpty().filter { it.isFile && isUserDataFile(it.name) }.forEach { old ->
+                    old.copyTo(File(rollback, old.name), overwrite = true)
+                }
+                try {
+                    context.filesDir.listFiles().orEmpty()
+                        .filter { it.isFile && isUserDataFile(it.name) }
+                        .forEach { if (!it.delete()) error("Не удалось заменить файл ${it.name}") }
+                    staged.listFiles().orEmpty().forEach { source ->
+                        source.copyTo(File(context.filesDir, source.name), overwrite = true)
+                    }
+                    writePreferences(libraryPrefs, libraryValues)
+                    writePreferences(playbackPrefs, playbackValues)
+                } catch (failure: Throwable) {
+                    context.filesDir.listFiles().orEmpty().filter { it.isFile && isUserDataFile(it.name) }.forEach { it.delete() }
+                    rollback.listFiles().orEmpty().forEach { it.copyTo(File(context.filesDir, it.name), overwrite = true) }
+                    runCatching { writePreferences(libraryPrefs, oldLibraryValues) }
+                    runCatching { writePreferences(playbackPrefs, oldPlaybackValues) }
+                    throw failure
+                }
+            } finally {
+                rollback.deleteRecursively()
             }
-            writePreferences(context.getSharedPreferences(LIBRARY_PREFS, Context.MODE_PRIVATE), libraryValues)
-            writePreferences(context.getSharedPreferences(PLAYBACK_PREFS, Context.MODE_PRIVATE), playbackValues)
         } finally {
             staged.deleteRecursively()
         }
+    }
+
+    private fun InputStream.readLimited(limit: Long): ByteArray {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0L
+        while (true) {
+            val count = read(buffer)
+            if (count < 0) break
+            total += count
+            if (total > limit) error("Слишком большой манифест резервной копии")
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
     }
 
     private fun isUserDataFile(name: String): Boolean =
