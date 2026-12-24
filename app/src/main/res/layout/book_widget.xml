@@ -1,127 +1,119 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_open"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="horizontal"
-    android:gravity="center_vertical"
     android:background="@drawable/book_widget_background"
-    android:padding="12dp">
+    android:clipToOutline="true">
 
-    <FrameLayout
-        android:layout_width="58dp"
-        android:layout_height="82dp"
-        android:background="#263F68"
-        android:padding="2dp">
-        <ImageView
-            android:id="@+id/widget_cover_image"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:scaleType="centerCrop"
-            android:visibility="gone"/>
-        <LinearLayout
-            android:id="@+id/widget_cover_fallback"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:gravity="center"
-            android:background="#18345B">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="B"
-                android:textColor="#F0D7AA"
-                android:textStyle="bold"
-                android:textSize="31sp"
-                android:fontFamily="serif"/>
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="BOOKVOICE"
-                android:textColor="#AFC8EA"
-                android:textSize="6sp"
-                android:letterSpacing="0.12"/>
-        </LinearLayout>
-    </FrameLayout>
+    <ImageView
+        android:id="@+id/widget_cover_image"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
 
     <LinearLayout
-        android:layout_width="0dp"
+        android:id="@+id/widget_cover_fallback"
+        android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_weight="1"
         android:orientation="vertical"
-        android:gravity="center_vertical"
-        android:paddingStart="12dp"
-        android:paddingEnd="8dp">
+        android:gravity="center"
+        android:background="#14294A">
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="BOOKVOICE  ·  ПЛЕЕР"
-            android:textColor="#78CFFF"
+            android:text="B"
+            android:textColor="#F0D7AA"
+            android:textStyle="bold"
+            android:textSize="48sp"
+            android:fontFamily="serif" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="BOOKVOICE"
+            android:textColor="#C6D9F4"
             android:textSize="9sp"
-            android:letterSpacing="0.13"
-            android:textStyle="bold"/>
+            android:letterSpacing="0.16" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:gravity="bottom"
+        android:padding="9dp"
+        android:background="#B5000A1B">
+
         <TextView
             android:id="@+id/widget_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="5dp"
             android:text="Выберите книгу"
-            android:textColor="#F4F7FF"
-            android:textSize="14sp"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp"
             android:textStyle="bold"
             android:maxLines="2"
-            android:ellipsize="end"/>
-        <TextView
-            android:id="@+id/widget_author"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="Русская озвучка"
-            android:textColor="#A8BBD8"
-            android:textSize="10sp"
-            android:maxLines="1"
-            android:ellipsize="end"/>
+            android:ellipsize="end"
+            android:shadowColor="#99000000"
+            android:shadowRadius="4"
+            android:shadowDx="0"
+            android:shadowDy="1" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="7dp"
+            android:layout_marginTop="4dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
             <ProgressBar
                 android:id="@+id/widget_activity"
                 style="?android:attr/progressBarStyleSmall"
-                android:layout_width="13dp"
-                android:layout_height="13dp"
+                android:layout_width="12dp"
+                android:layout_height="12dp"
                 android:indeterminate="true"
-                android:indeterminateTint="#50C7FF"
-                android:visibility="invisible"/>
+                android:indeterminateTint="#62D0FF"
+                android:visibility="invisible" />
             <TextView
                 android:id="@+id/widget_state"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="5dp"
-                android:text="ГОТОВ К РАБОТЕ"
-                android:textColor="#83CFFF"
+                android:layout_marginStart="4dp"
+                android:text="ГОТОВ К ЧТЕНИЮ"
+                android:textColor="#9EDFFF"
                 android:textSize="8sp"
                 android:textStyle="bold"
-                android:letterSpacing="0.08"/>
+                android:letterSpacing="0.06" />
             <TextView
                 android:id="@+id/widget_wave"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="5dp"
-                android:text="▂ ▅ ▃ ▇ ▄"
+                android:layout_marginStart="4dp"
+                android:text="▂ ▅ ▃ ▇"
                 android:textColor="#53C7FF"
-                android:textSize="10sp"
-                android:visibility="invisible"/>
+                android:textSize="9sp"
+                android:visibility="invisible" />
         </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/widget_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="6dp"
+            android:max="100"
+            android:progress="0"
+            android:progressTint="#46C7FF"
+            android:progressBackgroundTint="#668AA7C8" />
     </LinearLayout>
 
     <FrameLayout
         android:id="@+id/widget_play_surface"
-        android:layout_width="54dp"
-        android:layout_height="54dp"
-        android:background="#1E8FD1"
-        android:foregroundGravity="center">
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:layout_gravity="top|end"
+        android:layout_margin="7dp"
+        android:background="#E51C9FE8"
+        android:elevation="4dp">
         <TextView
             android:id="@+id/widget_button"
             android:layout_width="match_parent"
@@ -129,7 +121,7 @@
             android:gravity="center"
             android:text="▶"
             android:textColor="#FFFFFF"
-            android:textSize="25sp"
-            android:textStyle="bold"/>
+            android:textSize="21sp"
+            android:textStyle="bold" />
     </FrameLayout>
-</LinearLayout>
+</FrameLayout>
