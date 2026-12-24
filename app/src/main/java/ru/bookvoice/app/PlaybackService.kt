@@ -222,7 +222,7 @@ class PlaybackService : Service() {
             val selectedEngine = voicePrefs.getString(KEY_TTS_ENGINE, "").orEmpty()
             ruVoiceTts = if (selectedEngine.isBlank()) {
                 TextToSpeech(this, { status ->
-                    onOnlineTtsInitialized(status)
+                    onOnlineTtsInitialized(status, selectedEngine)
                 })
             } else {
                 TextToSpeech(this, { status ->
@@ -235,19 +235,19 @@ class PlaybackService : Service() {
         }
     }
 
-    private fun onOnlineTtsInitialized(status: Int) {
+    private fun onOnlineTtsInitialized(status: Int, selectedEngine: String) {
                 ruVoiceInitializing = false
                 val tts = ruVoiceTts
                 if (status != TextToSpeech.SUCCESS || tts == null) {
                     showSpeechError("Не удалось запустить онлайн-движок озвучки Android.")
-                    return@TextToSpeech
+                    return
                 }
                 val languageStatus = runCatching { tts.setLanguage(java.util.Locale("ru", "RU")) }
                     .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
                 if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
                     languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
                     showSpeechError("В онлайн-движке нет русского языка. Установи русский голос в настройках TTS телефона.")
-                    return@TextToSpeech
+                    return
                 }
                 val availableRussianVoices = tts.voices.orEmpty()
                     .filter { it.locale.language.equals("ru", ignoreCase = true) }
@@ -264,12 +264,12 @@ class PlaybackService : Service() {
                         " Установи русский сетевой голос или выбери другой TTS-движок."
                     mark("ONLINE_TTS_NO_NETWORK_VOICE", "engine=${selectedEngine} available=${availableRussianVoices.map { it.name }}")
                     showSpeechError("В выбранном TTS-движке нет русского онлайн-голоса." + detail)
-                    return@TextToSpeech
+                    return
                 }
                 val voiceResult = runCatching { tts.voice = onlineVoice }.isSuccess
                 if (!voiceResult) {
                     showSpeechError("Не удалось выбрать онлайн-голос: ${onlineVoice.name}")
-                    return@TextToSpeech
+                    return
                 }
                 tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
