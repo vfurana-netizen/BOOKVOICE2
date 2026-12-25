@@ -247,14 +247,14 @@ class PlaybackService : Service() {
                 ruVoiceInitializing = false
                 val tts = ruVoiceTts
                 if (status != TextToSpeech.SUCCESS || tts == null) {
-                    showSpeechError("Не удалось запустить онлайн-движок озвучки Android.")
+                    showSpeechError(if (requireNetwork) "Не удалось запустить онлайн-движок озвучки Android." else "Не удалось запустить RuVoice TTS. Установи RuVoice и выбери его в настройках движка.")
                     return
                 }
                 val languageStatus = runCatching { tts.setLanguage(java.util.Locale("ru", "RU")) }
                     .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
                 if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
                     languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    showSpeechError("В онлайн-движке нет русского языка. Установи русский голос в настройках TTS телефона.")
+                    showSpeechError(if (requireNetwork) "В онлайн-движке нет русского языка. Установи русский голос в настройках TTS телефона." else "В RuVoice не найден русский язык. Проверь установку RuVoice TTS.")
                     return
                 }
                 val availableRussianVoices = tts.voices.orEmpty()
