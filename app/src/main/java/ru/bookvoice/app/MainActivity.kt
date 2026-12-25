@@ -123,17 +123,51 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(0xFF9AA9BA.toInt())
         }, margin(bottom = 10))
 
-        val textPreview = runCatching {
-            java.io.File(filesDir, "current_book.txt").takeIf { it.exists() }?.readText(Charsets.UTF_8)
-                ?.trim()?.take(230)
-        }.getOrNull().orEmpty()
-        player.addView(TextView(this).apply {
-            text = textPreview.ifBlank { "Текст выбранной книги появится здесь. Открой библиотеку и выбери книгу." }
-            textSize = 16f
-            setLineSpacing(dp(4).toFloat(), 1.04f)
-            maxLines = 5
-            setTextColor(0xFFC5CFDA.toInt())
-        }, margin(bottom = 14))
+        val selectedBookId = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+            .getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
+        val selectedBook = BookLibrary.all(this).firstOrNull { it.id == selectedBookId }
+        val savedChar = if (selectedBookId.isNotBlank()) {
+            getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+                .getInt("position_chars_$selectedBookId", 0)
+        } else 0
+        val bookText = runCatching {
+            java.io.File(filesDir, "current_book.txt")
+                .takeIf { it.isFile }?.readText(Charsets.UTF_8).orEmpty()
+        }.getOrDefault("")
+        val previewStart = savedChar.coerceIn(0, bookText.length)
+        val previewText = if (bookText.isNotBlank()) {
+            bookText.substring(previewStart, minOf(bookText.length, previewStart + 1800)).trim()
+                .ifBlank { bookText.take(1800).trim() }
+        } else ""
+        val textPreview = android.widget.FrameLayout(this).apply {
+            background = rounded(0xFF0D1521.toInt(), dp(18), 0xFF2A3748.toInt())
+            clipToOutline = true
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(18), dp(14), dp(18), dp(14))
+                addView(TextView(this@MainActivity).apply {
+                    text = if (selectedBook != null) "ТЕКСТ КНИГИ" else "ВЫБЕРИТЕ КНИГУ"
+                    textSize = 10f
+                    letterSpacing = 0.16f
+                    setTextColor(0xFF9AA9BA.toInt())
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = when {
+                        previewText.isNotBlank() -> previewText
+                        selectedBook != null -> "Текст книги пока не загружен. Откройте библиотеку и выберите книгу."
+                        else -> "Добавьте книгу, чтобы читать и слушать её прямо здесь."
+                    }
+                    textSize = 16f
+                    setLineSpacing(dp(5).toFloat(), 1.05f)
+                    setTextColor(0xFFE7EDF5.toInt())
+                    maxLines = 8
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10) })
+            }, android.widget.FrameLayout.LayoutParams(-1, -1))
+        }
+        player.addView(textPreview, LinearLayout.LayoutParams(-1, dp(224)).apply {
+            bottomMargin = dp(14)
+        })
 
         val seekPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         seekBar = SeekBar(this).apply {
@@ -513,7 +547,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val onlineChoice = android.widget.RadioButton(this).apply {
             id = android.view.View.generateViewId()
-            text = "Онлайн · русский голос TTS телефона"
+            text = "Онлайн · сетевой русский TTS телефона"
             textSize = 15f
             setTextColor(0xFFE7EDF5.toInt())
             isChecked = savedMode == PlaybackService.VOICE_MODE_ONLINE
@@ -523,7 +557,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         panel.addView(modeGroup)
 
         panel.addView(TextView(this).apply {
-            text = "Офлайн работает без сети. Онлайн использует установленный в телефоне TTS-движок и его русский сетевой голос. Для онлайн-режима нужен интернет и доступный русский голос в настройках Android."
+            text = "Офлайн: встроенный голос Piper, интернет не нужен. Онлайн: сетевой русский голос установленного TTS-движка. Если русского голоса нет, открой настройки TTS телефона и установи русский голос."
             textSize = 12f
             setLineSpacing(dp(3).toFloat(), 1.0f)
             setTextColor(0xFFAAB6C5.toInt())
@@ -548,6 +582,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
         }
         panel.addView(speed)
+        panel.addView(playerButton("Настроить голоса Android  ›") {
+            val settingsIntent = Intent("com.android.settings.TTS_SETTINGS")
+            try {
+                startActivity(settingsIntent)
+            } catch (_: Exception) {
+                try { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+                catch (_: Exception) { toast("Настройки TTS недоступны на этом устройстве") }
+            }
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        panel.addView(playerButton("Выбрать движок озвучки  ›") {
+            showEnginePicker()
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
+        panel.addView(playerButton("Выбрать русский голос  ›") {
+            showVoicePicker()
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
+        panel.addView(playerButton("Проверить выбранный голос  ▶") {
+            startVoiceTest()
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
         AlertDialog.Builder(this)
             .setTitle("Настройки голоса")
             .setView(panel)
