@@ -240,7 +240,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voicePanel.addView(playerButton("Выбор онлайн / офлайн голоса и скорость  ›") { showVoiceSettings() },
             LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(7) })
         voicePanel.addView(TextView(this).apply {
-            text = "Piper офлайн · сетевой TTS онлайн"
+            text = "RuVoice офлайн · сетевой TTS онлайн"
             textSize = 12f; setTextColor(0xFF9AA9BA.toInt())
         }, margin(top = 5))
         mainContent.addView(voicePanel)
