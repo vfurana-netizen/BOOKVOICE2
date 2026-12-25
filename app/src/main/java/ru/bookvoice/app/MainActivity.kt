@@ -540,7 +540,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val offlineChoice = android.widget.RadioButton(this).apply {
             id = android.view.View.generateViewId()
-            text = "Офлайн · Piper Руслан"
+            text = "Офлайн · RuVoice (установленный движок)"
             textSize = 15f
             setTextColor(0xFFE7EDF5.toInt())
             isChecked = savedMode != PlaybackService.VOICE_MODE_ONLINE
@@ -557,7 +557,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         panel.addView(modeGroup)
 
         panel.addView(TextView(this).apply {
-            text = "Офлайн: встроенный голос Piper, интернет не нужен. Онлайн: сетевой русский голос установленного TTS-движка. Если русского голоса нет, открой настройки TTS телефона и установи русский голос."
+            text = "Офлайн: RuVoice TTS с русскими голосами, ударениями и паузами. Установи RuVoice отдельно и выбери его кнопкой «Выбрать движок». Если он не выбран, останется резервный Piper. Онлайн: сетевой голос Android TTS."
             textSize = 12f
             setLineSpacing(dp(3).toFloat(), 1.0f)
             setTextColor(0xFFAAB6C5.toInt())
@@ -612,7 +612,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .apply()
                 toast(if (mode == PlaybackService.VOICE_MODE_ONLINE)
                     "Выбран онлайн-голос. Проверь наличие русского сетевого голоса в Android TTS."
-                else "Выбран встроенный офлайн-голос Piper.")
+                else "Выбран офлайн-режим. Для RuVoice выбери движок RuVoice TTS.")
             }
             .setNegativeButton("Отмена", null)
             .show()
