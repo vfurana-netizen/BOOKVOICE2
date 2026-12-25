@@ -126,35 +126,46 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val selectedBookId = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
             .getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
         val selectedBook = BookLibrary.all(this).firstOrNull { it.id == selectedBookId }
-        val coverFrame = android.widget.FrameLayout(this).apply {
+        val savedChar = if (selectedBookId.isNotBlank()) {
+            getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+                .getInt("position_chars_$selectedBookId", 0)
+        } else 0
+        val bookText = runCatching {
+            java.io.File(filesDir, "current_book.txt")
+                .takeIf { it.isFile }?.readText(Charsets.UTF_8).orEmpty()
+        }.getOrDefault("")
+        val previewStart = savedChar.coerceIn(0, bookText.length)
+        val previewText = if (bookText.isNotBlank()) {
+            bookText.substring(previewStart, minOf(bookText.length, previewStart + 1800)).trim()
+                .ifBlank { bookText.take(1800).trim() }
+        } else ""
+        val textPreview = android.widget.FrameLayout(this).apply {
             background = rounded(0xFF0D1521.toInt(), dp(18), 0xFF2A3748.toInt())
             clipToOutline = true
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(18), dp(14), dp(18), dp(14))
+                addView(TextView(this@MainActivity).apply {
+                    text = if (selectedBook != null) "ТЕКСТ КНИГИ" else "ВЫБЕРИТЕ КНИГУ"
+                    textSize = 10f
+                    letterSpacing = 0.16f
+                    setTextColor(0xFF9AA9BA.toInt())
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = when {
+                        previewText.isNotBlank() -> previewText
+                        selectedBook != null -> "Текст книги пока не загружен. Откройте библиотеку и выберите книгу."
+                        else -> "Добавьте книгу, чтобы читать и слушать её прямо здесь."
+                    }
+                    textSize = 16f
+                    setLineSpacing(dp(5).toFloat(), 1.05f)
+                    setTextColor(0xFFE7EDF5.toInt())
+                    maxLines = 8
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10) })
+            }, android.widget.FrameLayout.LayoutParams(-1, -1))
         }
-        val coverBitmap = selectedBook?.coverFile?.let { name ->
-            val file = java.io.File(filesDir, name)
-            if (file.isFile) runCatching {
-                android.graphics.BitmapFactory.decodeFile(file.absolutePath)
-            }.getOrNull() else null
-        }
-        if (coverBitmap != null) {
-            coverFrame.addView(android.widget.ImageView(this).apply {
-                setImageBitmap(coverBitmap)
-                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                contentDescription = "Обложка выбранной книги"
-            }, android.widget.FrameLayout.LayoutParams(-1, dp(224)))
-        } else {
-            coverFrame.addView(TextView(this).apply {
-                text = if (selectedBook != null) {
-                    monogram(selectedBook.title) + "\n\n" + selectedBook.title
-                } else "ОБЛОЖКА КНИГИ"
-                textSize = 21f
-                gravity = Gravity.CENTER
-                setPadding(dp(24), dp(18), dp(24), dp(18))
-                setTextColor(0xFFC5CFDA.toInt())
-                typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
-            }, android.widget.FrameLayout.LayoutParams(-1, dp(180)))
-        }
-        player.addView(coverFrame, LinearLayout.LayoutParams(-1, dp(224)).apply {
+        player.addView(textPreview, LinearLayout.LayoutParams(-1, dp(224)).apply {
             bottomMargin = dp(14)
         })
 
