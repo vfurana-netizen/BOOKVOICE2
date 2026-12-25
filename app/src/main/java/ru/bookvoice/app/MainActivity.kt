@@ -580,6 +580,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 catch (_: Exception) { toast("Настройки TTS недоступны на этом устройстве") }
             }
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        panel.addView(playerButton("Выбрать движок озвучки  ›") {
+            showEnginePicker()
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
+        panel.addView(playerButton("Выбрать русский голос  ›") {
+            showVoicePicker()
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
+        panel.addView(playerButton("Проверить выбранный голос  ▶") {
+            startVoiceTest()
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
         AlertDialog.Builder(this)
             .setTitle("Настройки голоса")
             .setView(panel)
