@@ -17,7 +17,7 @@ internal object TextChunker {
         while (sourceEnd > cursor && source[sourceEnd - 1].isWhitespace()) sourceEnd--
         if (cursor >= sourceEnd) return emptyList()
 
-        val marks = charArrayOf('.', '!', '?', '…', ';', ':', '\n', '\r')
+        val marks = charArrayOf('.', '!', '?', '…', ';', ':', ',', '،', '؛', '\n', '\r')
         val result = mutableListOf<Chunk>()
 
         while (cursor < sourceEnd) {
