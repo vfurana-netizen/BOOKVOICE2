@@ -229,7 +229,7 @@ class PlaybackService : Service() {
     private fun isRuVoiceInstalled(): Boolean = runCatching {
         packageManager.queryIntentServices(
             Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),
-            PackageManager.MATCH_DEFAULT_ONLY
+            PackageManager.MATCH_ALL
         ).any { it.serviceInfo?.packageName == RUVOICE_ENGINE_PACKAGE }
     }.getOrDefault(false)
 
