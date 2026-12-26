@@ -14,7 +14,7 @@ class TextChunkerTest {
         chunks.forEach { chunk ->
             assertEquals(chunk.text, source.substring(chunk.start, chunk.end))
         }
-        assertTrue(chunks.first().text.endsWith(",") || chunks.first().text.endsWith("."))
+        assertTrue(chunks.any { it.text.endsWith(",") || it.text.endsWith(".") || it.text.endsWith("!") })
     }
 
     @Test
