@@ -2,6 +2,7 @@ package ru.bookvoice.app
 
 import android.app.*
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -225,13 +226,33 @@ class PlaybackService : Service() {
 
     private fun initializeOfflineRuVoiceTts() = initializeAndroidTts(requireNetwork = false)
 
+    private fun isRuVoiceInstalled(): Boolean = runCatching {
+        packageManager.queryIntentServices(
+            Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),
+            PackageManager.MATCH_DEFAULT_ONLY
+        ).any { it.serviceInfo?.packageName == RUVOICE_ENGINE_PACKAGE }
+    }.getOrDefault(false)
+
     private fun initializeAndroidTts(requireNetwork: Boolean) {
         if (ruVoiceInitializing || ruVoiceReady) return
         ruVoiceInitializing = true
         mark(if (requireNetwork) "ONLINE_TTS_INIT" else "RUVOICE_OFFLINE_INIT")
         try {
-            val selectedEngine = getSharedPreferences(PREFS, MODE_PRIVATE)
+            val savedEngine = getSharedPreferences(PREFS, MODE_PRIVATE)
                 .getString(KEY_TTS_ENGINE, "").orEmpty()
+            val selectedEngine = if (savedEngine.isNotBlank()) {
+                savedEngine
+            } else if (!requireNetwork && isRuVoiceInstalled()) {
+                RUVOICE_ENGINE_PACKAGE
+            } else {
+                ""
+            }
+            if (!requireNetwork && savedEngine.isBlank() && selectedEngine == RUVOICE_ENGINE_PACKAGE) {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString(KEY_TTS_ENGINE, RUVOICE_ENGINE_PACKAGE)
+                    .apply()
+                mark("RUVOICE_AUTO_SELECTED", "engine=$RUVOICE_ENGINE_PACKAGE")
+            }
             val listener = TextToSpeech.OnInitListener { status ->
                 onOnlineTtsInitialized(status, selectedEngine, requireNetwork)
             }
