@@ -283,6 +283,28 @@ class PlaybackService : Service() {
                             chunkStartedAtMs = System.currentTimeMillis()
                         }
                     }
+                    override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+                        val callbackToken = utteranceId?.substringBefore(":")?.toIntOrNull() ?: return
+                        val callbackChunk = utteranceId.substringAfter(":", "").toIntOrNull() ?: return
+                        mainHandler.post {
+                            if (callbackToken == playbackToken && callbackChunk == index &&
+                                !paused && !serviceDestroyed) {
+                                val range = chunkRanges.getOrNull(callbackChunk) ?: return@post
+                                val absoluteStart = (range.start + start).coerceIn(range.start, range.end)
+                                val absoluteEnd = (range.start + end).coerceIn(absoluteStart, range.end)
+                                val bookId = getSharedPreferences(PREFS, MODE_PRIVATE)
+                                    .getString(KEY_BOOK_ID, "").orEmpty()
+                                if (bookId.isNotBlank()) {
+                                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                        .putInt("position_chars_$bookId", absoluteStart)
+                                        .apply()
+                                }
+                                chunkStartedAtMs = System.currentTimeMillis() -
+                                    ((start.toLong() * 1000L) / (15L * getSharedPreferences(PREFS, MODE_PRIVATE)
+                                        .getFloat(KEY_SPEED, 0.92f).coerceIn(0.65f, 1.35f)).toLong().coerceAtLeast(1L))
+                            }
+                        }
+                    }
                     override fun onDone(utteranceId: String?) {
                         val completedToken = utteranceId?.substringBefore(":")?.toIntOrNull() ?: return
                         mainHandler.post {
