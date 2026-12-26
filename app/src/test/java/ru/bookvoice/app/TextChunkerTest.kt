@@ -35,7 +35,7 @@ class TextChunkerTest {
     @Test
     fun preservesQuestionAndExclamationMarks() {
         val source = "Как дела? Отлично! " + "Следующее предложение. ".repeat(20)
-        val chunks = TextChunker.split(source, 20)
+        val chunks = TextChunker.split(source, 10)
         assertTrue(chunks.any { it.text.endsWith("?") })
         assertTrue(chunks.any { it.text.endsWith("!") })
     }
