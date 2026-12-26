@@ -364,7 +364,9 @@ class PlaybackService : Service() {
         if (!ruVoiceReady || tts == null) {
             pendingPlay = true
             paused = false
-            initializeOnlineTts()
+            val offlineMode = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getString(KEY_VOICE_MODE, VOICE_MODE_OFFLINE) != VOICE_MODE_ONLINE
+            if (offlineMode) initializeOfflineRuVoiceTts() else initializeOnlineTts()
             return
         }
         val text = chunks[index]
