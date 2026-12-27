@@ -8,7 +8,7 @@ import android.content.SharedPreferences;
 import androidx.preference.PreferenceManager;
 
 public final class EngineSettings {
-    public static final String DEFAULT_VOICE_NAME = "zh-CN-XiaoyiNeural";
+    public static final String DEFAULT_VOICE_NAME = "ru-RU-DmitryNeural";
     public static final boolean DEFAULT_CUSTOM_SENTENCE_PAUSE_ENABLED = false;
     public static final int DEFAULT_SENTENCE_PAUSE_MS = 250;
     public static final int MIN_SENTENCE_PAUSE_MS = 50;
