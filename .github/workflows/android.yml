@@ -84,6 +84,20 @@ jobs:
           ref: 492c86488abf0f35c432ede490b908310d473fe8
           path: edge-tts-android
 
+      - name: Limit Edge engine build to phone ARM64
+        working-directory: edge-tts-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("app/build.gradle.kts")
+          text = path.read_text()
+          text = text.replace('    "armeabi-v7a" to "armv7-linux-androideabi",\n    "x86_64" to "x86_64-linux-android",\n', '')
+          text = text.replace('include(*rustTargets.keys.toTypedArray())', 'include("arm64-v8a")')
+          path.write_text(text)
+          PY
+
       - name: Build Edge Neural TTS companion APK
         working-directory: edge-tts-android
         env:
@@ -171,6 +185,18 @@ jobs:
           mkdir -p dist/BOOKVOICE
           cp app/build/outputs/apk/debug/app-debug.apk dist/BOOKVOICE/BOOKVOICE.apk
           test -s dist/BOOKVOICE/Edge-TTS-ARM64.apk
+          cat > dist/BOOKVOICE/INSTALL.txt <<'EOF'
+          BOOKVOICE Android bundle
+          
+          1. Install BOOKVOICE.apk.
+          2. Install Edge-TTS-ARM64.apk.
+          3. Open Edge TTS Engine, refresh the voice list, and save a Russian voice.
+          4. In Android text-to-speech settings, select Edge TTS Engine.
+          5. In BOOKVOICE, choose Online mode and select Dmitry or Svetlana in voice settings.
+          
+          Offline mode remains available through the installed offline engine or the built-in Piper voice.
+          Edge Neural TTS requires an internet connection and uses Microsoft's Edge Read Aloud service.
+          EOF
           (cd dist && zip -qr BOOKVOICE-Android-bundle.zip BOOKVOICE)
 
       - name: Upload complete Android bundle
