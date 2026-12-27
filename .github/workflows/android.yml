@@ -35,19 +35,26 @@ jobs:
           java-version: "17"
 
       - name: Prepare persistent release signing key
-        if: inputs.build_variant == 'release'
+        id: signing
+        if: github.event_name == 'push' || inputs.build_variant == 'release'
         env:
           KEYSTORE_BASE64: ${{ secrets.BOOKVOICE_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.BOOKVOICE_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.BOOKVOICE_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.BOOKVOICE_KEY_PASSWORD }}
+          BUILD_VARIANT: ${{ inputs.build_variant || 'debug' }}
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$KEYSTORE_BASE64" || { echo "Missing BOOKVOICE_KEYSTORE_BASE64 secret"; exit 1; }
-          test -n "$KEYSTORE_PASSWORD" || { echo "Missing BOOKVOICE_KEYSTORE_PASSWORD secret"; exit 1; }
-          test -n "$KEY_ALIAS" || { echo "Missing BOOKVOICE_KEY_ALIAS secret"; exit 1; }
-          test -n "$KEY_PASSWORD" || { echo "Missing BOOKVOICE_KEY_PASSWORD secret"; exit 1; }
+          if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
+            if [[ "$BUILD_VARIANT" == "release" ]]; then
+              echo "Missing persistent BOOKVOICE signing secrets." >&2
+              exit 1
+            fi
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Persistent signing key is not configured; debug APK will still be published."
+            exit 0
+          fi
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/bookvoice-release.jks"
           test -s "$RUNNER_TEMP/bookvoice-release.jks"
           keytool -list -v -keystore "$RUNNER_TEMP/bookvoice-release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > "$RUNNER_TEMP/bookvoice-signing-certificate.txt"
@@ -56,6 +63,7 @@ jobs:
           echo "BOOKVOICE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           echo "BOOKVOICE_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
           echo "BOOKVOICE_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
@@ -119,7 +127,7 @@ jobs:
           arguments: assembleDebug --stacktrace
 
       - name: Build signed release APK
-        if: inputs.build_variant == 'release'
+        if: steps.signing.outputs.ready == 'true' && (inputs.build_variant == 'release' || github.event_name == 'push')
         uses: gradle/gradle-build-action@v3
         with:
           gradle-version: "8.9"
@@ -134,7 +142,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload signed release APK
-        if: inputs.build_variant == 'release'
+        if: steps.signing.outputs.ready == 'true' && (inputs.build_variant == 'release' || github.event_name == 'push')
         uses: actions/upload-artifact@v4
         with:
           name: BOOKVOICE-release-signed
