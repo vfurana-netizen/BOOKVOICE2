@@ -94,6 +94,16 @@ jobs:
           test -s app/src/main/assets/tts-model/ru_RU-ruslan-medium.onnx
           test -s app/src/main/assets/tts-model/tokens.txt
           test -d app/src/main/assets/tts-model/espeak-ng-data
+          curl -fL --retry 3 -o /tmp/russian-irina-model.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-irina-medium.tar.bz2
+          mkdir -p /tmp/russian-irina-model
+          tar -xjf /tmp/russian-irina-model.tar.bz2 -C /tmp/russian-irina-model
+          IRINA_DIR="$(find /tmp/russian-irina-model -type f -name 'ru_RU-irina-medium.onnx' -printf '%h\n' | head -n1)"
+          test -n "$IRINA_DIR"
+          mkdir -p app/src/main/assets/tts-model-irina
+          cp -a "$IRINA_DIR"/. app/src/main/assets/tts-model-irina/
+          test -s app/src/main/assets/tts-model-irina/ru_RU-irina-medium.onnx
+          test -s app/src/main/assets/tts-model-irina/tokens.txt
+          test -d app/src/main/assets/tts-model-irina/espeak-ng-data
 
       - name: Run unit tests and Android lint
         uses: gradle/gradle-build-action@v3
