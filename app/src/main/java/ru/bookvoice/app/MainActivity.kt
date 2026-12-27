@@ -1024,7 +1024,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             it.locale.language.equals("ru", true) &&
                                 it.isNetworkConnectionRequired
                         }
-                        .sortedWith(compareBy<TextToSpeech.Voice> {
+                        .sortedWith(compareBy<Voice> {
                             when {
                                 it.name.equals("ru-RU-DmitryNeural", true) -> 0
                                 it.name.equals("ru-RU-SvetlanaNeural", true) -> 1
