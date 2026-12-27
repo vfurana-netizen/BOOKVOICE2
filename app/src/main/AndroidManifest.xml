@@ -24,6 +24,19 @@
         </activity>
         <service android:name=".PlaybackService" android:exported="false"
             android:foregroundServiceType="mediaPlayback"/>
+        <service
+            android:name="top.initsnow.edge_tts_android.EdgeTtsService"
+            android:exported="true"
+            android:label="@string/edge_tts_engine_name"
+            android:permission="android.permission.BIND_TEXT_SERVICE">
+            <intent-filter>
+                <action android:name="android.intent.action.TTS_SERVICE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.speech.tts"
+                android:resource="@xml/edge_tts_engine"/>
+        </service>
         <receiver android:name=".BookWidget" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
