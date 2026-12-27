@@ -49,6 +49,7 @@ class PlaybackService : Service() {
         const val KEY_TTS_ENGINE = "tts_engine_package"
         const val KEY_TTS_VOICE = "tts_voice_name"
         const val RUVOICE_ENGINE_PACKAGE = "ru.kost.ruvoice"
+        const val EDGE_TTS_ENGINE_PACKAGE = "top.initsnow.edge_tts_android"
         private const val MODEL_ASSET_DIR = "tts-model"
         private const val MODEL_DIR_NAME = "tts-model"
         private const val CHUNK_LIMIT = 420
@@ -226,11 +227,15 @@ class PlaybackService : Service() {
 
     private fun initializeOfflineRuVoiceTts() = initializeAndroidTts(requireNetwork = false)
 
-    private fun isRuVoiceInstalled(): Boolean = runCatching {
+    private fun isRuVoiceInstalled(): Boolean = isTtsEngineInstalled(RUVOICE_ENGINE_PACKAGE)
+
+    private fun isEdgeTtsInstalled(): Boolean = isTtsEngineInstalled(EDGE_TTS_ENGINE_PACKAGE)
+
+    private fun isTtsEngineInstalled(packageName: String): Boolean = runCatching {
         packageManager.queryIntentServices(
             Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),
             PackageManager.MATCH_ALL
-        ).any { it.serviceInfo?.packageName == RUVOICE_ENGINE_PACKAGE }
+        ).any { it.serviceInfo?.packageName == packageName }
     }.getOrDefault(false)
 
     private fun initializeAndroidTts(requireNetwork: Boolean) {
@@ -240,17 +245,23 @@ class PlaybackService : Service() {
         try {
             val savedEngine = getSharedPreferences(PREFS, MODE_PRIVATE)
                 .getString(KEY_TTS_ENGINE, "").orEmpty()
-            // RuVoice is an offline-only engine. Never reuse it for the online
-            // mode: doing so guarantees that the network-voice filter below finds
-            // no matching voice, even when Android's system engine has one.
+            // RuVoice is offline-only. For online playback prefer the dedicated
+            // Edge Neural engine when installed; otherwise use the saved Android
+            // engine (or the system default). This keeps the two modes independent.
+            val edgeInstalled = requireNetwork && isEdgeTtsInstalled()
             val selectedEngine = when {
+                requireNetwork && edgeInstalled &&
+                    (savedEngine.isBlank() || savedEngine == RUVOICE_ENGINE_PACKAGE) ->
+                    EDGE_TTS_ENGINE_PACKAGE
                 requireNetwork && savedEngine == RUVOICE_ENGINE_PACKAGE -> ""
                 savedEngine.isNotBlank() -> savedEngine
                 !requireNetwork && isRuVoiceInstalled() -> RUVOICE_ENGINE_PACKAGE
                 else -> ""
             }
-            if (requireNetwork && savedEngine == RUVOICE_ENGINE_PACKAGE) {
-                mark("ONLINE_ENGINE_FALLBACK", "RuVoice is offline-only; using Android default TTS")
+            if (requireNetwork && selectedEngine == EDGE_TTS_ENGINE_PACKAGE) {
+                mark("ONLINE_EDGE_ENGINE_SELECTED", "engine=$EDGE_TTS_ENGINE_PACKAGE")
+            } else if (requireNetwork && savedEngine == RUVOICE_ENGINE_PACKAGE) {
+                mark("ONLINE_ENGINE_FALLBACK", "Edge Neural TTS is not installed; using Android default TTS")
             }
             if (!requireNetwork && savedEngine.isBlank() && selectedEngine == RUVOICE_ENGINE_PACKAGE) {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
