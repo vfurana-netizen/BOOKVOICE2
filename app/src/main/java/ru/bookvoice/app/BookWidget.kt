@@ -29,7 +29,21 @@ class BookWidget : AppWidgetProvider() {
             val coverBitmap = book?.coverFile?.let { fileName ->
                 val file = File(context.filesDir, fileName)
                 if (file.exists()) runCatching {
-                    android.graphics.BitmapFactory.decodeFile(file.absolutePath)
+                    // Decode a bounded thumbnail: RemoteViews crosses Binder and must
+                    // never carry an original multi-megabyte book cover bitmap.
+                    val bounds = android.graphics.BitmapFactory.Options().apply {
+                        inJustDecodeBounds = true
+                    }
+                    android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+                    val maxSide = (160 * context.resources.displayMetrics.density).toInt().coerceAtLeast(160)
+                    var sample = 1
+                    while (bounds.outWidth / sample > maxSide * 2 ||
+                        bounds.outHeight / sample > maxSide * 2) sample *= 2
+                    val options = android.graphics.BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                    }
+                    android.graphics.BitmapFactory.decodeFile(file.absolutePath, options)
                 }.getOrNull() else null
             }
             if (coverBitmap != null) {
