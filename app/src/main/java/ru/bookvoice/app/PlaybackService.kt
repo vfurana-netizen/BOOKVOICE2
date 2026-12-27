@@ -240,12 +240,17 @@ class PlaybackService : Service() {
         try {
             val savedEngine = getSharedPreferences(PREFS, MODE_PRIVATE)
                 .getString(KEY_TTS_ENGINE, "").orEmpty()
-            val selectedEngine = if (savedEngine.isNotBlank()) {
-                savedEngine
-            } else if (!requireNetwork && isRuVoiceInstalled()) {
-                RUVOICE_ENGINE_PACKAGE
-            } else {
-                ""
+            // RuVoice is an offline-only engine. Never reuse it for the online
+            // mode: doing so guarantees that the network-voice filter below finds
+            // no matching voice, even when Android's system engine has one.
+            val selectedEngine = when {
+                requireNetwork && savedEngine == RUVOICE_ENGINE_PACKAGE -> ""
+                savedEngine.isNotBlank() -> savedEngine
+                !requireNetwork && isRuVoiceInstalled() -> RUVOICE_ENGINE_PACKAGE
+                else -> ""
+            }
+            if (requireNetwork && savedEngine == RUVOICE_ENGINE_PACKAGE) {
+                mark("ONLINE_ENGINE_FALLBACK", "RuVoice is offline-only; using Android default TTS")
             }
             if (!requireNetwork && savedEngine.isBlank() && selectedEngine == RUVOICE_ENGINE_PACKAGE) {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
@@ -290,7 +295,10 @@ class PlaybackService : Service() {
                 if (selectedVoice == null) {
                     val modeLabel = if (requireNetwork) "сетевого" else "офлайн"
                     mark("TTS_VOICE_NOT_FOUND", "engine=${selectedEngine} network=${requireNetwork} available=${availableRussianVoices.map { it.name }}")
-                    showSpeechError("В выбранном TTS-движке нет русского $modeLabel голоса. Установи RuVoice TTS и выбери его в настройках движка.")
+                    showSpeechError(
+                        if (requireNetwork) "В системном TTS нет русского сетевого голоса. Установи или загрузи русский онлайн-голос в настройках Android TTS, затем повтори проверку."
+                        else "В выбранном TTS-движке нет русского офлайн-голоса. Установи RuVoice TTS и выбери его в настройках движка."
+                    )
                     return
                 }
                 val voiceResult = runCatching { tts.voice = selectedVoice }.isSuccess
