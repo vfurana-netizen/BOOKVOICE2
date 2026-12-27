@@ -40,6 +40,7 @@ class PlaybackService : Service() {
         const val KEY_BOOK_ID = "current_book_id"
         const val KEY_SPEED = "speech_speed"
         const val KEY_VOICE_MODE = "voice_mode"
+        const val KEY_OFFLINE_VOICE = "offline_voice"
         const val VOICE_MODE_OFFLINE = "offline"
         const val VOICE_MODE_ONLINE = "online"
         const val KEY_PLAYING = "playing"
@@ -152,17 +153,21 @@ class PlaybackService : Service() {
         updateNotification("Загрузка встроенного русского голоса…")
         worker.execute {
             try {
-                val modelDir = File(filesDir, MODEL_DIR_NAME)
+                val offlineVoice = getSharedPreferences(PREFS, MODE_PRIVATE)
+                    .getString(KEY_OFFLINE_VOICE, "ruslan")?.lowercase()?.let {
+                        if (it == "irina") "irina" else "ruslan"
+                    } ?: "ruslan"
+                val modelDir = File(filesDir, if (offlineVoice == "irina") "tts-model-irina" else MODEL_DIR_NAME)
                 val marker = File(modelDir, ".ready")
-                val model = File(modelDir, "ru_RU-ruslan-medium.onnx")
+                val model = File(modelDir, "ru_RU-$offlineVoice-medium.onnx")
                 val tokens = File(modelDir, "tokens.txt")
                 val espeakData = File(modelDir, "espeak-ng-data")
-                val expectedMarker = "sherpa-onnx-v1.13.8"
+                val expectedMarker = "sherpa-onnx-v1.13.8-$offlineVoice"
                 val installedMarker = runCatching { marker.readText(Charsets.UTF_8) }.getOrNull()
                 val modelFilesReady = model.isFile && tokens.isFile && espeakData.isDirectory
                 if (installedMarker != expectedMarker || !modelFilesReady) {
                     modelDir.deleteRecursively()
-                    copyAssetFolder(MODEL_ASSET_DIR, modelDir)
+                    copyAssetFolder(if (offlineVoice == "irina") "tts-model-irina" else MODEL_ASSET_DIR, modelDir)
                     check(model.isFile && tokens.isFile && espeakData.isDirectory) {
                         "Не удалось скопировать файлы русской голосовой модели."
                     }
