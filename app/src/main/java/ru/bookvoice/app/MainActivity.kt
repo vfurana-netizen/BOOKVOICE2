@@ -929,11 +929,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
     }
 
+    private fun selectedTtsEngineForCurrentMode(): String {
+        val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+        val savedEngine = prefs.getString(PlaybackService.KEY_TTS_ENGINE, "").orEmpty()
+        val online = prefs.getString(
+            PlaybackService.KEY_VOICE_MODE,
+            PlaybackService.VOICE_MODE_OFFLINE
+        ) == PlaybackService.VOICE_MODE_ONLINE
+        if (!online) return savedEngine
+        val edgeInstalled = runCatching {
+            packageManager.queryIntentServices(
+                Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),
+                android.content.pm.PackageManager.MATCH_ALL
+            ).any { it.serviceInfo?.packageName == PlaybackService.EDGE_TTS_ENGINE_PACKAGE }
+        }.getOrDefault(false)
+        return when {
+            edgeInstalled -> PlaybackService.EDGE_TTS_ENGINE_PACKAGE
+            savedEngine == PlaybackService.RUVOICE_ENGINE_PACKAGE -> ""
+            else -> savedEngine
+        }
+    }
+
     private fun showVoicePicker() {
         statusView.text = "Загружаем русские голоса выбранного движка…"
         engineDiscoveryTts?.shutdown()
-        val selectedEngine = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
-            .getString(PlaybackService.KEY_TTS_ENGINE, "").orEmpty()
+        val selectedEngine = selectedTtsEngineForCurrentMode()
         val listener = TextToSpeech.OnInitListener { status ->
             runOnUiThread {
                 if (status != TextToSpeech.SUCCESS) {
@@ -982,8 +1002,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun startVoiceTest() {
         voiceTestTts?.stop()
         voiceTestTts?.shutdown()
-        val selectedEngine = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
-            .getString(PlaybackService.KEY_TTS_ENGINE, "").orEmpty()
+        val selectedEngine = selectedTtsEngineForCurrentMode()
         voiceTestTts = if (selectedEngine.isBlank()) {
             TextToSpeech(this, this)
         } else {
