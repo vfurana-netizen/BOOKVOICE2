@@ -68,7 +68,33 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-34 platforms;android-35 build-tools;34.0.0 build-tools;35.0.0'
+          packages: 'platform-tools platforms;android-34 platforms;android-35 build-tools;34.0.0 build-tools;35.0.0 ndk;27.2.12479018'
+
+      - name: Set up Rust toolchain for Edge TTS
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Build bundled Edge neural TTS engine
+        shell: bash
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/27.2.12479018
+        run: |
+          set -euo pipefail
+          EDGE_COMMIT="492c86488abf0f35c432ede490b908310d473fe8"
+          git clone --filter=blob:none https://github.com/Initsnow/edge-tts-android.git /tmp/edge-tts-android
+          git -C /tmp/edge-tts-android checkout "$EDGE_COMMIT"
+          mkdir -p /tmp/edge-tts-android/rust/lib/aarch64-linux-android
+          curl -fL --retry 3 -o /tmp/edge-tts-android/rust/lib/aarch64-linux-android/libbeatrice.a "https://huggingface.co/GokRack/beatrice-api-for-android/resolve/rc.0/arm64-v8a/libbeatrice.a"
+          cd /tmp/edge-tts-android/rust
+          cargo ndk -t arm64-v8a --platform 26 -o "$GITHUB_WORKSPACE/app/src/main/jniLibs" build --release
+          mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a"
+          cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libc++_shared.so"
+          test -s "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libedge_tts_android.so"
+          test -s "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libc++_shared.so"
 
       - name: Download sherpa-onnx Android native libraries and source
         shell: bash
