@@ -42,11 +42,11 @@ class SpeechChunkerTest {
 
     @Test
     fun usesCommaAsFallbackWhenSentenceExceedsChunkLimit() {
-        val source = "слово ".repeat(8) + "важная запятая, продолжение длинного предложения."
-        val chunks = SpeechChunker.split(source, 48)
+        val source = "слово ".repeat(6) + "важная запятая, продолжение длинного предложения."
+        val chunks = SpeechChunker.split(source, 64)
 
         assertTrue(chunks.size > 1)
-        assertTrue(chunks.all { it.text.length <= 48 })
+        assertTrue(chunks.all { it.text.length <= 64 })
         assertTrue(chunks.first().endsWith(","))
         chunks.forEach { chunk ->
             assertEquals(chunk.text, source.substring(chunk.start, chunk.end))
