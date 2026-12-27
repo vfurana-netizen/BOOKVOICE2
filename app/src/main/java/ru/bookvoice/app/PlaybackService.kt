@@ -107,8 +107,14 @@ class PlaybackService : Service() {
     }
 
     private fun switchVoiceMode() {
-        val wasActive = !paused || pendingPlay ||
-            getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_PLAYING, false)
+        val hasSession = chunks.isNotEmpty()
+        val wasPlaying = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getBoolean(KEY_PLAYING, false)
+        if (!hasSession) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
         playbackToken++
         ttsInitGeneration++
         paused = true
@@ -119,10 +125,15 @@ class PlaybackService : Service() {
         ruVoiceReady = false
         ruVoiceInitializing = false
         mark("VOICE_MODE_SWITCH", "resume=$wasActive")
-        if (wasActive) {
+        if (wasPlaying) {
             paused = false
             pendingPlay = true
             startOrResume()
+        } else {
+            paused = true
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, false).apply()
+            stopForeground(STOP_FOREGROUND_DETACH)
+            updateNotification("Пауза · режим голоса изменён")
         }
     }
 
