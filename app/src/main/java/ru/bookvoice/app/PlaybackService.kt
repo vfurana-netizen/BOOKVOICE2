@@ -62,6 +62,7 @@ class PlaybackService : Service() {
     @Volatile private var ruVoiceReady = false
     @Volatile private var ruVoiceInitializing = false
     private var engine: OfflineTts? = null
+    private var loadedOfflineVoice = ""
     private var initializing = false
     @Volatile private var serviceDestroyed = false
     private var chunks: List<String> = emptyList()
@@ -141,6 +142,15 @@ class PlaybackService : Service() {
             return
         }
 
+        val selectedOfflineVoice = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getString(KEY_OFFLINE_VOICE, "ruslan")?.lowercase()?.let {
+                if (it == "irina") "irina" else "ruslan"
+            } ?: "ruslan"
+        if (engine != null && loadedOfflineVoice != selectedOfflineVoice) {
+            runCatching { engine?.release() }
+            engine = null
+            loadedOfflineVoice = ""
+        }
         if (engine != null) {
             pendingPlay = false
             speakCurrent()
@@ -197,7 +207,8 @@ class PlaybackService : Service() {
                         return@post
                     }
                     engine = created
-                    mark("MODEL_READY", "sampleRate=${created.sampleRate()}")
+                    loadedOfflineVoice = offlineVoice
+                    mark("MODEL_READY", "voice=$offlineVoice sampleRate=${created.sampleRate()}")
                     if (pendingPlay) {
                         pendingPlay = false
                         speakCurrent()
