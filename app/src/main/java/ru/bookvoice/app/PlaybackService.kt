@@ -124,7 +124,7 @@ class PlaybackService : Service() {
         ruVoiceTts = null
         ruVoiceReady = false
         ruVoiceInitializing = false
-        mark("VOICE_MODE_SWITCH", "resume=$wasActive")
+        mark("VOICE_MODE_SWITCH", "resume=$wasPlaying")
         if (wasPlaying) {
             paused = false
             pendingPlay = true
