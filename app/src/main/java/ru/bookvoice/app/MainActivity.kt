@@ -940,21 +940,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     statusView.text = "Не удалось открыть список голосов."
                     return@runOnUiThread
                 }
+                // The online playback path requires a network-backed voice.
+                // Do not offer offline Android voices here: offline playback is
+                // provided separately by the bundled Piper model.
                 val voices = runCatching {
                     engineDiscoveryTts?.voices.orEmpty()
-                        .filter { it.locale.language.equals("ru", true) }
-                        .sortedWith(compareBy<Voice> { it.isNetworkConnectionRequired }.thenBy { it.name })
+                        .filter {
+                            it.locale.language.equals("ru", true) &&
+                                it.isNetworkConnectionRequired
+                        }
+                        .sortedBy { it.name }
                 }.getOrDefault(emptyList())
                 if (voices.isEmpty()) {
-                    statusView.text = "Этот движок не предоставляет русские голоса. Выбери другой движок или установи русский пакет."
+                    statusView.text = "В этом движке нет русского сетевого голоса. Выбери другой TTS-движок или используй встроенный офлайн-голос Piper."
                     engineDiscoveryTts?.shutdown()
                     engineDiscoveryTts = null
-                    toast("Русские голоса не найдены")
+                    toast("Русские онлайн-голоса не найдены")
                     return@runOnUiThread
                 }
-                val labels = voices.map {
-                    it.name + if (it.isNetworkConnectionRequired) " · онлайн" else " · офлайн"
-                }.toTypedArray()
+                val labels = voices.map { it.name + " · онлайн" }.toTypedArray()
                 val saved = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
                     .getString(PlaybackService.KEY_TTS_VOICE, "").orEmpty()
                 val selected = voices.indexOfFirst { it.name == saved }.coerceAtLeast(0)
