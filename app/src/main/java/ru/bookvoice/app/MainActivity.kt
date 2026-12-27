@@ -606,10 +606,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("Сохранить") { _, _ ->
                 val mode = if (onlineChoice.isChecked) PlaybackService.VOICE_MODE_ONLINE
                     else PlaybackService.VOICE_MODE_OFFLINE
+                val previousMode = prefs.getString(
+                    PlaybackService.KEY_VOICE_MODE,
+                    PlaybackService.VOICE_MODE_OFFLINE
+                ) ?: PlaybackService.VOICE_MODE_OFFLINE
                 prefs.edit()
                     .putString(PlaybackService.KEY_VOICE_MODE, mode)
                     .putFloat(PlaybackService.KEY_SPEED, 0.65f + speed.progress / 100f)
                     .apply()
+                if (mode != previousMode) {
+                    val switchIntent = Intent(this, PlaybackService::class.java)
+                        .setAction(PlaybackService.ACTION_MODE_CHANGED)
+                    runCatching {
+                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(switchIntent)
+                        else startService(switchIntent)
+                    }.onFailure { toast("Не удалось переключить голосовой движок: ${it.localizedMessage}") }
+                }
                 toast(if (mode == PlaybackService.VOICE_MODE_ONLINE)
                     "Выбран онлайн-режим. При установленном Edge Neural TTS он будет выбран автоматически."
                 else "Выбран офлайн-режим. Для RuVoice выбери движок RuVoice TTS.")
