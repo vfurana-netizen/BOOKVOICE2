@@ -565,7 +565,12 @@ class PlaybackService : Service() {
         val withinChunk = (currentChunk.length * fraction).toInt()
         val currentChunkStart = chunkRanges.getOrNull(index)?.start ?: baseCharOffset
         val currentAbsolute = (currentChunkStart + withinChunk).coerceIn(0, fullText.length)
-        val target = (currentAbsolute + seconds * 15).coerceIn(0, fullText.length)
+        // Estimate characters per second from the actual generated Piper audio duration.
+        // This keeps 10-second seeking aligned when the user changes speech speed.
+        val charsPerSecond = currentChunk.length.toDouble() * 1000.0 /
+            chunkDurationMs.coerceAtLeast(1).toDouble()
+        val target = (currentAbsolute + (seconds * charsPerSecond).toInt())
+            .coerceIn(0, fullText.length)
         playbackToken++
         audioTrack?.let { runCatching { it.pause(); it.flush(); it.release() } }
         audioTrack = null
