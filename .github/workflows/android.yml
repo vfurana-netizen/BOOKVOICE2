@@ -82,7 +82,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$SDK_ROOT"
+          export ANDROID_NDK_HOME="$SDK_ROOT/ndk/27.2.12479018"
           test -d "$ANDROID_NDK_HOME"
           EDGE_COMMIT="492c86488abf0f35c432ede490b908310d473fe8"
           git clone --filter=blob:none https://github.com/Initsnow/edge-tts-android.git /tmp/edge-tts-android
