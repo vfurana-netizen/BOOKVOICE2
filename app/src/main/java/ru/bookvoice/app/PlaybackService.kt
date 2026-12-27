@@ -2,6 +2,7 @@ package ru.bookvoice.app
 
 import android.app.*
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -47,6 +48,8 @@ class PlaybackService : Service() {
         // Kept for compatibility with the legacy settings screen code.
         const val KEY_TTS_ENGINE = "tts_engine_package"
         const val KEY_TTS_VOICE = "tts_voice_name"
+        const val RUVOICE_ENGINE_PACKAGE = "ru.kost.ruvoice"
+        const val EDGE_TTS_ENGINE_PACKAGE = "top.initsnow.edge_tts_android"
         private const val MODEL_ASSET_DIR = "tts-model"
         private const val MODEL_DIR_NAME = "tts-model"
         private const val CHUNK_LIMIT = 420
@@ -64,7 +67,7 @@ class PlaybackService : Service() {
     private var initializing = false
     @Volatile private var serviceDestroyed = false
     private var chunks: List<String> = emptyList()
-    private var chunkRanges: List<SpeechChunker.Chunk> = emptyList()
+    private var chunkRanges: List<TextChunker.Chunk> = emptyList()
     private var index = 0
     private var baseCharOffset = 0
     @Volatile private var chunkStartedAtMs = 0L
@@ -134,9 +137,16 @@ class PlaybackService : Service() {
 
         val voiceMode = getSharedPreferences(PREFS, MODE_PRIVATE)
             .getString(KEY_VOICE_MODE, VOICE_MODE_OFFLINE) ?: VOICE_MODE_OFFLINE
+        val selectedTtsEngine = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getString(KEY_TTS_ENGINE, "").orEmpty()
         if (voiceMode == VOICE_MODE_ONLINE) {
             paused = false
             if (ruVoiceReady) speakOnlineCurrent() else initializeOnlineTts()
+            return
+        }
+        if (selectedTtsEngine == RUVOICE_ENGINE_PACKAGE) {
+            paused = false
+            if (ruVoiceReady) speakOnlineCurrent() else initializeOfflineRuVoiceTts()
             return
         }
 
@@ -213,41 +223,125 @@ class PlaybackService : Service() {
      * selects a Russian voice that requires a network connection. No silent switch
      * to Piper is made: the selected mode remains predictable for the reader.
      */
-    private fun initializeOnlineTts() {
+    private fun initializeOnlineTts() = initializeAndroidTts(requireNetwork = true)
+
+    private fun initializeOfflineRuVoiceTts() = initializeAndroidTts(requireNetwork = false)
+
+    private fun isRuVoiceInstalled(): Boolean = isTtsEngineInstalled(RUVOICE_ENGINE_PACKAGE)
+
+    private fun isEdgeTtsInstalled(): Boolean = isTtsEngineInstalled(EDGE_TTS_ENGINE_PACKAGE)
+
+    private fun isTtsEngineInstalled(packageName: String): Boolean = runCatching {
+        packageManager.queryIntentServices(
+            Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),
+            PackageManager.MATCH_ALL
+        ).any { it.serviceInfo?.packageName == packageName }
+    }.getOrDefault(false)
+
+    private fun initializeAndroidTts(requireNetwork: Boolean) {
         if (ruVoiceInitializing || ruVoiceReady) return
         ruVoiceInitializing = true
-        mark("ONLINE_TTS_INIT")
+        mark(if (requireNetwork) "ONLINE_TTS_INIT" else "RUVOICE_OFFLINE_INIT")
         try {
-            ruVoiceTts = TextToSpeech(this, { status ->
+            val savedEngine = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getString(KEY_TTS_ENGINE, "").orEmpty()
+            // RuVoice is offline-only. For online playback prefer the dedicated
+            // Edge Neural engine when installed; otherwise use the saved Android
+            // engine (or the system default). This keeps the two modes independent.
+            val edgeInstalled = requireNetwork && isEdgeTtsInstalled()
+            val selectedEngine = when {
+                requireNetwork && edgeInstalled ->
+                    EDGE_TTS_ENGINE_PACKAGE
+                requireNetwork && savedEngine == RUVOICE_ENGINE_PACKAGE -> ""
+                savedEngine.isNotBlank() -> savedEngine
+                !requireNetwork && isRuVoiceInstalled() -> RUVOICE_ENGINE_PACKAGE
+                else -> ""
+            }
+            if (requireNetwork && selectedEngine == EDGE_TTS_ENGINE_PACKAGE) {
+                mark("ONLINE_EDGE_ENGINE_SELECTED", "engine=$EDGE_TTS_ENGINE_PACKAGE")
+            } else if (requireNetwork && savedEngine == RUVOICE_ENGINE_PACKAGE) {
+                mark("ONLINE_ENGINE_FALLBACK", "Edge Neural TTS is not installed; using Android default TTS")
+            }
+            if (!requireNetwork && savedEngine.isBlank() && selectedEngine == RUVOICE_ENGINE_PACKAGE) {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString(KEY_TTS_ENGINE, RUVOICE_ENGINE_PACKAGE)
+                    .apply()
+                mark("RUVOICE_AUTO_SELECTED", "engine=$RUVOICE_ENGINE_PACKAGE")
+            }
+            val listener = TextToSpeech.OnInitListener { status ->
+                onOnlineTtsInitialized(status, selectedEngine, requireNetwork)
+            }
+            ruVoiceTts = if (selectedEngine.isBlank()) TextToSpeech(this, listener)
+                else TextToSpeech(this, listener, selectedEngine)
+        } catch (e: Throwable) {
+            ruVoiceInitializing = false
+            showSpeechError("Не удалось запустить голосовой движок: ${e.localizedMessage ?: e.javaClass.simpleName}")
+        }
+    }
+
+    private fun onOnlineTtsInitialized(status: Int, selectedEngine: String, requireNetwork: Boolean) {
                 ruVoiceInitializing = false
                 val tts = ruVoiceTts
                 if (status != TextToSpeech.SUCCESS || tts == null) {
-                    showSpeechError("Не удалось запустить онлайн-движок озвучки Android.")
-                    return@TextToSpeech
+                    showSpeechError(if (requireNetwork) "Не удалось запустить онлайн-движок озвучки Android." else "Не удалось запустить RuVoice TTS. Установи RuVoice и выбери его в настройках движка.")
+                    return
                 }
                 val languageStatus = runCatching { tts.setLanguage(java.util.Locale("ru", "RU")) }
                     .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
                 if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
                     languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    showSpeechError("В онлайн-движке нет русского языка. Установи русский голос в настройках TTS телефона.")
-                    return@TextToSpeech
+                    showSpeechError(if (requireNetwork) "В онлайн-движке нет русского языка. Установи русский голос в настройках TTS телефона." else "В RuVoice не найден русский язык. Проверь установку RuVoice TTS.")
+                    return
                 }
-                val onlineVoice = tts.voices.orEmpty()
-                    .filter { it.locale.language.equals("ru", ignoreCase = true) && it.isNetworkConnectionRequired }
+                val availableRussianVoices = tts.voices.orEmpty()
+                    .filter { it.locale.language.equals("ru", ignoreCase = true) }
+                val savedVoiceName = getSharedPreferences(PREFS, MODE_PRIVATE)
+                    .getString(KEY_TTS_VOICE, "").orEmpty()
+                val selectedVoice = availableRussianVoices.firstOrNull {
+                    it.name == savedVoiceName && it.isNetworkConnectionRequired == requireNetwork
+                } ?: availableRussianVoices
+                    .filter { it.isNetworkConnectionRequired == requireNetwork }
                     .maxByOrNull { it.quality }
-                if (onlineVoice == null) {
-                    showSpeechError("Онлайн-русский голос не найден. Нужен TTS-движок телефона с русским сетевым голосом.")
-                    return@TextToSpeech
+                if (selectedVoice == null) {
+                    val modeLabel = if (requireNetwork) "сетевого" else "офлайн"
+                    mark("TTS_VOICE_NOT_FOUND", "engine=${selectedEngine} network=${requireNetwork} available=${availableRussianVoices.map { it.name }}")
+                    showSpeechError(
+                        if (requireNetwork) "В системном TTS нет русского сетевого голоса. Установи или загрузи русский онлайн-голос в настройках Android TTS, затем повтори проверку."
+                        else "В выбранном TTS-движке нет русского офлайн-голоса. Установи RuVoice TTS и выбери его в настройках движка."
+                    )
+                    return
                 }
-                val voiceResult = runCatching { tts.voice = onlineVoice }.isSuccess
+                val voiceResult = runCatching { tts.voice = selectedVoice }.isSuccess
                 if (!voiceResult) {
-                    showSpeechError("Не удалось выбрать онлайн-голос: ${onlineVoice.name}")
-                    return@TextToSpeech
+                    showSpeechError("Не удалось выбрать голос: ${selectedVoice.name}")
+                    return
                 }
                 tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         if (utteranceId?.startsWith("$playbackToken:") == true) {
                             chunkStartedAtMs = System.currentTimeMillis()
+                        }
+                    }
+                    override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+                        val callbackToken = utteranceId?.substringBefore(":")?.toIntOrNull() ?: return
+                        val callbackChunk = utteranceId.substringAfter(":", "").toIntOrNull() ?: return
+                        mainHandler.post {
+                            if (callbackToken == playbackToken && callbackChunk == index &&
+                                !paused && !serviceDestroyed) {
+                                val range = chunkRanges.getOrNull(callbackChunk) ?: return@post
+                                val absoluteStart = (range.start + start).coerceIn(range.start, range.end)
+                                val absoluteEnd = (range.start + end).coerceIn(absoluteStart, range.end)
+                                val bookId = getSharedPreferences(PREFS, MODE_PRIVATE)
+                                    .getString(KEY_BOOK_ID, "").orEmpty()
+                                if (bookId.isNotBlank()) {
+                                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                        .putInt("position_chars_$bookId", absoluteStart)
+                                        .apply()
+                                }
+                                chunkStartedAtMs = System.currentTimeMillis() -
+                                    ((start.toLong() * 1000L) / (15L * getSharedPreferences(PREFS, MODE_PRIVATE)
+                                        .getFloat(KEY_SPEED, 0.92f).coerceIn(0.65f, 1.35f)).toLong().coerceAtLeast(1L))
+                            }
                         }
                     }
                     override fun onDone(utteranceId: String?) {
@@ -275,13 +369,8 @@ class PlaybackService : Service() {
                     }
                 })
                 ruVoiceReady = true
-                mark("ONLINE_TTS_READY", "voice=${onlineVoice.name}")
+                mark(if (requireNetwork) "ONLINE_TTS_READY" else "RUVOICE_OFFLINE_READY", "engine=${selectedEngine} voice=${selectedVoice.name}")
                 if (pendingPlay && !paused) speakOnlineCurrent()
-            }, null)
-        } catch (e: Throwable) {
-            ruVoiceInitializing = false
-            showSpeechError("Онлайн-озвучка недоступна: ${e.localizedMessage ?: e.javaClass.simpleName}")
-        }
     }
 
     private fun speakOnlineCurrent() {
@@ -293,7 +382,9 @@ class PlaybackService : Service() {
         if (!ruVoiceReady || tts == null) {
             pendingPlay = true
             paused = false
-            initializeOnlineTts()
+            val offlineMode = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getString(KEY_VOICE_MODE, VOICE_MODE_OFFLINE) != VOICE_MODE_ONLINE
+            if (offlineMode) initializeOfflineRuVoiceTts() else initializeOnlineTts()
             return
         }
         val text = chunks[index]
@@ -306,8 +397,11 @@ class PlaybackService : Service() {
         chunkDurationMs = (text.length / (15.0 * rate) * 1000.0).toLong().coerceAtLeast(1000)
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, true).apply()
         updateWidget()
-        startForeground(NOTIFICATION_ID, notification("Онлайн-голос · ${tts.voice?.name ?: "Android TTS"}"))
-        mark("ONLINE_TTS_SPEAK", "chunk=$index rate=$rate")
+        val isOnlineMode = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getString(KEY_VOICE_MODE, VOICE_MODE_OFFLINE) == VOICE_MODE_ONLINE
+        val modeLabel = if (isOnlineMode) "Онлайн" else "RuVoice офлайн"
+        startForeground(NOTIFICATION_ID, notification("$modeLabel · ${tts.voice?.name ?: "TTS"}"))
+        mark(if (isOnlineMode) "ONLINE_TTS_SPEAK" else "RUVOICE_OFFLINE_SPEAK", "chunk=$index rate=$rate")
         tts.setSpeechRate(rate)
         val result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), "$token:$index")
         if (result == TextToSpeech.ERROR) handleRuVoiceError("$token:$index", "TTS speak() failed")
@@ -348,7 +442,7 @@ class PlaybackService : Service() {
     }
 
     private fun splitForTts(text: String, limit: Int): List<String> {
-        chunkRanges = SpeechChunker.split(text, limit, baseCharOffset)
+        chunkRanges = TextChunker.split(text, limit, baseCharOffset)
         return chunkRanges.map { it.text }
     }
 

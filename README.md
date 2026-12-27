@@ -21,3 +21,7 @@ Android-прототип для чтения книг FB2 вслух.
 
 ## Облачная сборка
 GitHub Actions собирает debug APK и публикует его как артефакт workflow.
+
+## Build status
+The Android workflow builds BOOKVOICE and the ARM64 Edge Neural TTS companion, then packages both APKs with installation instructions into one ZIP artifact.
+The companion engine is built for ARM64 and distributed alongside the main app in the combined ZIP.
