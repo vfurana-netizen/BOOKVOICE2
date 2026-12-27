@@ -250,8 +250,7 @@ class PlaybackService : Service() {
             // engine (or the system default). This keeps the two modes independent.
             val edgeInstalled = requireNetwork && isEdgeTtsInstalled()
             val selectedEngine = when {
-                requireNetwork && edgeInstalled &&
-                    (savedEngine.isBlank() || savedEngine == RUVOICE_ENGINE_PACKAGE) ->
+                requireNetwork && edgeInstalled ->
                     EDGE_TTS_ENGINE_PACKAGE
                 requireNetwork && savedEngine == RUVOICE_ENGINE_PACKAGE -> ""
                 savedEngine.isNotBlank() -> savedEngine
