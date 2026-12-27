@@ -23,7 +23,11 @@ final class FallbackVoices {
     }
 
     private static List<VoiceInfo> createVoices() {
-        List<VoiceInfo> voices = new ArrayList<>(20);
+        List<VoiceInfo> voices = new ArrayList<>(22);
+        add(voices, "ru-RU-DmitryNeural", "Male",
+                "Microsoft Dmitry Online (Natural) - Russian (Russia)");
+        add(voices, "ru-RU-SvetlanaNeural", "Female",
+                "Microsoft Svetlana Online (Natural) - Russian (Russia)");
         add(voices, "de-DE-AmalaNeural", "Female",
                 "Microsoft Amala Online (Natural) - German (Germany)");
         add(voices, "de-DE-ConradNeural", "Male",
