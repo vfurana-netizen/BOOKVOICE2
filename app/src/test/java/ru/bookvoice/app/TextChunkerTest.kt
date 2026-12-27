@@ -6,12 +6,12 @@ import org.junit.Test
 
 class SpeechChunkerTest {
     @Test
-    fun splitsAtCommasAndSentenceEndings() {
+    fun keepsCommasInsideSentenceForNaturalIntonation() {
         val source = "Первое предложение, с паузой. Второе!"
         val chunks = SpeechChunker.split(source, 200)
 
         assertEquals(
-            listOf("Первое предложение,", "с паузой.", "Второе!"),
+            listOf("Первое предложение, с паузой.", "Второе!"),
             chunks.map { it.text }
         )
         chunks.forEach { chunk ->
@@ -38,5 +38,18 @@ class SpeechChunkerTest {
     fun preservesQuestionAndExclamationMarks() {
         val chunks = SpeechChunker.split("Как дела? Отлично!", 100)
         assertEquals(listOf("Как дела?", "Отлично!"), chunks.map { it.text })
+    }
+
+    @Test
+    fun usesCommaAsFallbackWhenSentenceExceedsChunkLimit() {
+        val source = "слово ".repeat(8) + "важная запятая, продолжение длинного предложения."
+        val chunks = SpeechChunker.split(source, 48)
+
+        assertTrue(chunks.size > 1)
+        assertTrue(chunks.all { it.text.length <= 48 })
+        assertTrue(chunks.first().endsWith(","))
+        chunks.forEach { chunk ->
+            assertEquals(chunk.text, source.substring(chunk.start, chunk.end))
+        }
     }
 }
