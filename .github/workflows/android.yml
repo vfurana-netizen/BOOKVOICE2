@@ -66,7 +66,7 @@ jobs:
         id: setup-ndk
         uses: nttld/setup-ndk@v1
         with:
-          ndk-version: 30.0.14904198
+          ndk-version: 30.0.16248370
           link-to-sdk: true
 
       - name: Set up Rust for Edge TTS
