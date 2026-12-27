@@ -29,6 +29,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var page: LinearLayout
     private lateinit var countView: TextView
     private lateinit var currentView: TextView
+    private lateinit var bookPreviewLabelView: TextView
+    private lateinit var bookPreviewView: TextView
     private lateinit var libraryGrid: GridLayout
     private lateinit var libraryScroll: ScrollView
     private lateinit var mainScroll: ScrollView
@@ -58,6 +60,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val title = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
                 .getString("current_book_title", null)
             if (!title.isNullOrBlank()) currentView.text = title
+        }
+        if (::bookPreviewView.isInitialized) refreshBookPreview()
+    }
+
+    private fun refreshBookPreview() {
+        val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+        val selectedBookId = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
+        val selectedBook = BookLibrary.all(this).firstOrNull { it.id == selectedBookId }
+        val bookText = runCatching {
+            java.io.File(filesDir, "current_book.txt")
+                .takeIf { it.isFile }?.readText(Charsets.UTF_8).orEmpty()
+        }.getOrDefault("")
+        val savedChar = if (selectedBookId.isNotBlank()) {
+            prefs.getInt("position_chars_$selectedBookId", 0)
+        } else 0
+        val previewStart = savedChar.coerceIn(0, bookText.length)
+        val previewText = if (bookText.isNotBlank()) {
+            bookText.substring(previewStart, minOf(bookText.length, previewStart + 1800)).trim()
+                .ifBlank { bookText.take(1800).trim() }
+        } else ""
+        bookPreviewLabelView.text = if (selectedBook != null) "ТЕКСТ КНИГИ" else "ВЫБЕРИТЕ КНИГУ"
+        bookPreviewView.text = when {
+            previewText.isNotBlank() -> previewText
+            selectedBook != null -> "Текст книги пока не загружен. Откройте библиотеку и выберите книгу."
+            else -> "Добавьте книгу, чтобы читать и слушать её прямо здесь."
         }
     }
 
@@ -123,46 +150,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(0xFF9AA9BA.toInt())
         }, margin(bottom = 10))
 
-        val selectedBookId = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
-            .getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
-        val selectedBook = BookLibrary.all(this).firstOrNull { it.id == selectedBookId }
-        val savedChar = if (selectedBookId.isNotBlank()) {
-            getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
-                .getInt("position_chars_$selectedBookId", 0)
-        } else 0
-        val bookText = runCatching {
-            java.io.File(filesDir, "current_book.txt")
-                .takeIf { it.isFile }?.readText(Charsets.UTF_8).orEmpty()
-        }.getOrDefault("")
-        val previewStart = savedChar.coerceIn(0, bookText.length)
-        val previewText = if (bookText.isNotBlank()) {
-            bookText.substring(previewStart, minOf(bookText.length, previewStart + 1800)).trim()
-                .ifBlank { bookText.take(1800).trim() }
-        } else ""
         val textPreview = android.widget.FrameLayout(this).apply {
             background = rounded(0xFF0D1521.toInt(), dp(18), 0xFF2A3748.toInt())
             clipToOutline = true
             addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(18), dp(14), dp(18), dp(14))
-                addView(TextView(this@MainActivity).apply {
-                    text = if (selectedBook != null) "ТЕКСТ КНИГИ" else "ВЫБЕРИТЕ КНИГУ"
+                bookPreviewLabelView = TextView(this@MainActivity).apply {
+                    text = "ВЫБЕРИТЕ КНИГУ"
                     textSize = 10f
                     letterSpacing = 0.16f
                     setTextColor(0xFF9AA9BA.toInt())
-                })
-                addView(TextView(this@MainActivity).apply {
-                    text = when {
-                        previewText.isNotBlank() -> previewText
-                        selectedBook != null -> "Текст книги пока не загружен. Откройте библиотеку и выберите книгу."
-                        else -> "Добавьте книгу, чтобы читать и слушать её прямо здесь."
-                    }
+                }
+                addView(bookPreviewLabelView)
+                bookPreviewView = TextView(this@MainActivity).apply {
+                    text = "Добавьте книгу, чтобы читать и слушать её прямо здесь."
                     textSize = 16f
                     setLineSpacing(dp(5).toFloat(), 1.05f)
                     setTextColor(0xFFE7EDF5.toInt())
                     maxLines = 8
                     ellipsize = android.text.TextUtils.TruncateAt.END
-                }, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10) })
+                }
+                addView(bookPreviewView, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+                    topMargin = dp(10)
+                })
             }, android.widget.FrameLayout.LayoutParams(-1, -1))
         }
         player.addView(textPreview, LinearLayout.LayoutParams(-1, dp(224)).apply {
