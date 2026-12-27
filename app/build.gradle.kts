@@ -5,6 +5,7 @@ plugins {
 
 android {
     namespace = "ru.bookvoice.app"
+    // Online neural voice provider is selected at runtime when the Edge TTS engine is installed.
     compileSdk = 35
 
     defaultConfig {
