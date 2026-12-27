@@ -534,13 +534,43 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(0xFFE2C18A.toInt())
         })
 
+        val offlineVoiceLabel = TextView(this).apply {
+            text = "ОФЛАЙН-ГОЛОС"
+            textSize = 11f
+            letterSpacing = 0.12f
+            setTextColor(0xFFE2C18A.toInt())
+        }
+        panel.addView(offlineVoiceLabel)
+        val savedOfflineVoice = prefs.getString(PlaybackService.KEY_OFFLINE_VOICE, "ruslan") ?: "ruslan"
+        val offlineVoiceGroup = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.VERTICAL
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        val ruslanChoice = android.widget.RadioButton(this).apply {
+            id = android.view.View.generateViewId()
+            text = "Руслан · мужской"
+            textSize = 14f
+            setTextColor(0xFFE7EDF5.toInt())
+            isChecked = savedOfflineVoice != "irina"
+        }
+        val irinaChoice = android.widget.RadioButton(this).apply {
+            id = android.view.View.generateViewId()
+            text = "Ирина · женский"
+            textSize = 14f
+            setTextColor(0xFFE7EDF5.toInt())
+            isChecked = savedOfflineVoice == "irina"
+        }
+        offlineVoiceGroup.addView(ruslanChoice)
+        offlineVoiceGroup.addView(irinaChoice)
+        panel.addView(offlineVoiceGroup)
+
         val modeGroup = android.widget.RadioGroup(this).apply {
             orientation = android.widget.RadioGroup.VERTICAL
             setPadding(0, dp(8), 0, dp(8))
         }
         val offlineChoice = android.widget.RadioButton(this).apply {
             id = android.view.View.generateViewId()
-            text = "Офлайн · Piper Руслан"
+            text = "Офлайн · Piper (мужской / женский)"
             textSize = 15f
             setTextColor(0xFFE7EDF5.toInt())
             isChecked = savedMode != PlaybackService.VOICE_MODE_ONLINE
@@ -608,6 +638,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     else PlaybackService.VOICE_MODE_OFFLINE
                 prefs.edit()
                     .putString(PlaybackService.KEY_VOICE_MODE, mode)
+                    .putString(PlaybackService.KEY_OFFLINE_VOICE, if (irinaChoice.isChecked) "irina" else "ruslan")
                     .putFloat(PlaybackService.KEY_SPEED, 0.65f + speed.progress / 100f)
                     .apply()
                 toast(if (mode == PlaybackService.VOICE_MODE_ONLINE)
