@@ -47,7 +47,7 @@ class SpeechChunkerTest {
 
         assertTrue(chunks.size > 1)
         assertTrue(chunks.all { it.text.length <= 64 })
-        assertTrue(chunks.first().endsWith(","))
+        assertTrue(chunks.first().text.endsWith(","))
         chunks.forEach { chunk ->
             assertEquals(chunk.text, source.substring(chunk.start, chunk.end))
         }
