@@ -47,6 +47,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val ttsPreferences = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+        if (!ttsPreferences.contains(PlaybackService.KEY_TTS_ENGINE)) {
+            ttsPreferences.edit().putString(PlaybackService.KEY_TTS_ENGINE, packageName).apply()
+        }
+        if (!ttsPreferences.contains(PlaybackService.KEY_TTS_VOICE)) {
+            ttsPreferences.edit().putString(PlaybackService.KEY_TTS_VOICE, "ru-RU-DmitryNeural").apply()
+        }
         buildScreen()
         renderLibrary()
         val diagnostic = runCatching {
@@ -1017,7 +1024,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             it.locale.language.equals("ru", true) &&
                                 it.isNetworkConnectionRequired
                         }
-                        .sortedBy { it.name }
+                        .sortedWith(compareBy<TextToSpeech.Voice> {
+                            when {
+                                it.name.equals("ru-RU-DmitryNeural", true) -> 0
+                                it.name.equals("ru-RU-SvetlanaNeural", true) -> 1
+                                else -> 2
+                            }
+                        }.thenBy { it.name })
                 }.getOrDefault(emptyList())
                 if (voices.isEmpty()) {
                     statusView.text = "В этом движке нет русского сетевого голоса. Выбери другой TTS-движок или используй встроенный офлайн-голос Piper."
@@ -1026,7 +1039,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     toast("Русские онлайн-голоса не найдены")
                     return@runOnUiThread
                 }
-                val labels = voices.map { it.name + " · онлайн" }.toTypedArray()
+                val labels = voices.map { voice ->
+                    val gender = when {
+                        voice.name.contains("Dmitry", true) -> "мужской"
+                        voice.name.contains("Svetlana", true) -> "женский"
+                        else -> "онлайн"
+                    }
+                    voice.name + " · " + gender
+                }.toTypedArray()
                 val saved = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
                     .getString(PlaybackService.KEY_TTS_VOICE, "").orEmpty()
                 val selected = voices.indexOfFirst { it.name == saved }.coerceAtLeast(0)
