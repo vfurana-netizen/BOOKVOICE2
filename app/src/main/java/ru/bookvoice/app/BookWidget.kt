@@ -34,7 +34,7 @@ class BookWidget : AppWidgetProvider() {
             val coverBitmap = book?.coverFile?.let { fileName ->
                 val file = File(context.filesDir, fileName)
                 if (file.exists()) runCatching {
-                    android.graphics.BitmapFactory.decodeFile(file.absolutePath)
+                    decodeWidgetCover(file)
                 }.getOrNull() else null
             }
             if (coverBitmap != null) {
@@ -86,6 +86,21 @@ class BookWidget : AppWidgetProvider() {
     }
 
     companion object {
+        private fun decodeWidgetCover(file: File): android.graphics.Bitmap? {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) {
+                sample *= 2
+            }
+            val options = android.graphics.BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+            }
+            return android.graphics.BitmapFactory.decodeFile(file.absolutePath, options)
+        }
+
         private fun countChars(file: File): Long {
             return file.reader(Charsets.UTF_8).use { reader ->
                 val buffer = CharArray(8192)
