@@ -25,7 +25,12 @@ class BookWidget : AppWidgetProvider() {
         } else 0
 
         ids.forEach { id ->
-            val views = RemoteViews(context.packageName, R.layout.book_widget)
+            val options = manager.getAppWidgetOptions(id)
+            val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+            val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+            val compact = minWidth < 180 && minHeight < 100
+            val layout = if (compact) R.layout.book_widget_compact else R.layout.book_widget
+            val views = RemoteViews(context.packageName, layout)
             val coverBitmap = book?.coverFile?.let { fileName ->
                 val file = File(context.filesDir, fileName)
                 if (file.exists()) runCatching {
@@ -41,16 +46,18 @@ class BookWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_cover_fallback, android.view.View.VISIBLE)
             }
 
-            views.setTextViewText(R.id.widget_book_title, book?.title ?: "BOOKVOICE")
-            views.setTextViewText(R.id.widget_book_author, book?.author ?: "Выберите книгу")
-            views.setTextViewText(R.id.widget_play_status, when {
-                playing -> "СЕЙЧАС ЧИТАЕТ"
-                stopped -> "ВОСПРОИЗВЕДЕНИЕ ОСТАНОВЛЕНО"
-                book != null -> "ГОТОВО К ЧТЕНИЮ"
-                else -> "ВАША БИБЛИОТЕКА"
-            })
-            views.setProgressBar(R.id.widget_progress, 100, progress, false)
-            views.setTextViewText(R.id.widget_progress_text, if (totalChars > 0) "$progress%" else "—")
+            if (!compact) {
+                views.setTextViewText(R.id.widget_book_title, book?.title ?: "BOOKVOICE")
+                views.setTextViewText(R.id.widget_book_author, book?.author ?: "Выберите книгу")
+                views.setTextViewText(R.id.widget_play_status, when {
+                    playing -> "СЕЙЧАС ЧИТАЕТ"
+                    stopped -> "ВОСПРОИЗВЕДЕНИЕ ОСТАНОВЛЕНО"
+                    book != null -> "ГОТОВО К ЧТЕНИЮ"
+                    else -> "ВАША БИБЛИОТЕКА"
+                })
+                views.setProgressBar(R.id.widget_progress, 100, progress, false)
+                views.setTextViewText(R.id.widget_progress_text, if (totalChars > 0) "$progress%" else "—")
+            }
             views.setTextViewText(R.id.widget_state_icon, if (playing) "Ⅱ" else "▶")
 
             val action = Intent(context, PlaybackService::class.java).setAction(
@@ -67,6 +74,15 @@ class BookWidget : AppWidgetProvider() {
             ))
             manager.updateAppWidget(id, views)
         }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        manager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: android.os.Bundle
+    ) {
+        onUpdate(context, manager, intArrayOf(appWidgetId))
     }
 
     companion object {
