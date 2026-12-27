@@ -1,0 +1,5 @@
+<resources>
+    <string name="edge_tts_engine_name">BOOKVOICE · Edge Neural (онлайн)</string>
+    <string name="native_library_missing">Не удалось загрузить онлайн-движок: %1$s</string>
+    <string name="default_test_text">Проверка русской нейросетевой озвучки. Это мужской и женский голос Microsoft Edge.</string>
+</resources>
