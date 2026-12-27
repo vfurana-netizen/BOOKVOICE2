@@ -29,6 +29,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var page: LinearLayout
     private lateinit var countView: TextView
     private lateinit var currentView: TextView
+    private lateinit var bookPreviewLabel: TextView
+    private lateinit var bookPreviewText: TextView
+    private var lastPreviewBookId = ""
+    private var lastPreviewCharPosition = -1
     private lateinit var libraryGrid: GridLayout
     private lateinit var libraryScroll: ScrollView
     private lateinit var mainScroll: ScrollView
@@ -58,6 +62,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val title = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
                 .getString("current_book_title", null)
             if (!title.isNullOrBlank()) currentView.text = title
+            refreshBookPreview()
         }
     }
 
@@ -145,13 +150,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(18), dp(14), dp(18), dp(14))
-                addView(TextView(this@MainActivity).apply {
+                bookPreviewLabel = TextView(this@MainActivity).apply {
                     text = if (selectedBook != null) "ТЕКСТ КНИГИ" else "ВЫБЕРИТЕ КНИГУ"
                     textSize = 10f
                     letterSpacing = 0.16f
                     setTextColor(0xFF9AA9BA.toInt())
-                })
-                addView(TextView(this@MainActivity).apply {
+                }
+                addView(bookPreviewLabel)
+                bookPreviewText = TextView(this@MainActivity).apply {
                     text = when {
                         previewText.isNotBlank() -> previewText
                         selectedBook != null -> "Текст книги пока не загружен. Откройте библиотеку и выберите книгу."
@@ -162,7 +168,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     setTextColor(0xFFE7EDF5.toInt())
                     maxLines = 8
                     ellipsize = android.text.TextUtils.TruncateAt.END
-                }, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10) })
+                }
+                addView(bookPreviewText, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10) })
             }, android.widget.FrameLayout.LayoutParams(-1, -1))
         }
         player.addView(textPreview, LinearLayout.LayoutParams(-1, dp(224)).apply {
@@ -679,6 +686,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .coerceIn(0, pageCount - 1)
     }
 
+    private fun refreshBookPreview() {
+        if (!::bookPreviewText.isInitialized || !::bookPreviewLabel.isInitialized) return
+        val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+        val bookId = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
+        val charPosition = if (bookId.isBlank()) 0 else
+            prefs.getInt("position_chars_$bookId", 0).coerceAtLeast(0)
+        if (bookId == lastPreviewBookId && charPosition == lastPreviewCharPosition) return
+        val selectedBook = BookLibrary.all(this).firstOrNull { it.id == bookId }
+        val text = runCatching {
+            java.io.File(filesDir, "current_book.txt").takeIf { it.isFile }?.readText(Charsets.UTF_8).orEmpty()
+        }.getOrDefault("")
+        val start = charPosition.coerceIn(0, text.length)
+        val preview = if (text.isNotBlank()) {
+            text.substring(start, minOf(text.length, start + 1800)).trim()
+                .ifBlank { text.take(1800).trim() }
+        } else ""
+        bookPreviewLabel.text = if (selectedBook != null) "ТЕКСТ КНИГИ" else "ВЫБЕРИТЕ КНИГУ"
+        bookPreviewText.text = when {
+            preview.isNotBlank() -> preview
+            selectedBook != null -> "Текст книги пока не загружен. Откройте библиотеку и выберите книгу."
+            else -> "Добавьте книгу, чтобы читать и слушать её прямо здесь."
+        }
+        lastPreviewBookId = bookId
+        lastPreviewCharPosition = charPosition
+    }
+
     private fun updatePlayerProgress() {
         if (!::seekBar.isInitialized || !::elapsedView.isInitialized) return
         val length = getCurrentTextLength()
@@ -697,6 +730,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             prefs.getInt("position_chars_" + bookId, 0).coerceIn(0, length)
             else 0
         val pageIndex = pageIndexForChar(charPosition, chunks).coerceIn(0, chunks - 1)
+        refreshBookPreview()
         if (!userSeeking) seekBar.progress = (pageIndex * 1000 / chunks).coerceIn(0, 1000)
         elapsedView.text = "Страница " + (pageIndex + 1)
         remainingView.text = "из $chunks"
@@ -801,6 +835,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .putBoolean(PlaybackService.KEY_STOPPED, false)
                 .apply()
             currentView.text = book.title
+            lastPreviewBookId = ""
+            lastPreviewCharPosition = -1
+            refreshBookPreview()
             // Selecting a book must return to the player; hiding the library alone
             // leaves both root screens hidden and produces a blank window.
             libraryScroll.visibility = android.view.View.GONE
