@@ -57,10 +57,49 @@ jobs:
           echo "BOOKVOICE_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
           echo "BOOKVOICE_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
 
-      - name: Set up Android SDK
+      - name: Set up Edge TTS build toolchain
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-34 platforms;android-35 build-tools;34.0.0 build-tools;35.0.0'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 cmake;3.22.1'
+
+      - name: Install Android NDK for Edge TTS
+        uses: android-actions/setup-ndk@v1
+        with:
+          ndk-version: 30.0.14904198
+          link-to-sdk: true
+
+      - name: Set up Rust for Edge TTS
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Checkout Edge Neural TTS engine
+        uses: actions/checkout@v4
+        with:
+          repository: Initsnow/edge-tts-android
+          ref: 492c86488abf0f35c432ede490b908310d473fe8
+          path: edge-tts-android
+
+      - name: Build Edge Neural TTS companion APK
+        working-directory: edge-tts-android
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --stacktrace
+          EDGE_APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*arm64-v8a*debug*.apk' -print -quit)"
+          if [ -z "$EDGE_APK" ]; then
+            echo "ARM64 Edge TTS APK was not produced"
+            find app/build/outputs/apk -type f -name '*.apk' -print
+            exit 1
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/dist/BOOKVOICE"
+          cp "$EDGE_APK" "$GITHUB_WORKSPACE/dist/BOOKVOICE/Edge-TTS-ARM64.apk"
 
       - name: Download sherpa-onnx Android native libraries and source
         shell: bash
@@ -121,6 +160,24 @@ jobs:
         with:
           name: BOOKVOICE-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Assemble one-install bundle
+        if: inputs.build_variant == 'debug' || github.event_name == 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/BOOKVOICE
+          cp app/build/outputs/apk/debug/app-debug.apk dist/BOOKVOICE/BOOKVOICE.apk
+          test -s dist/BOOKVOICE/Edge-TTS-ARM64.apk
+          (cd dist && zip -qr BOOKVOICE-Android-bundle.zip BOOKVOICE)
+
+      - name: Upload complete Android bundle
+        if: inputs.build_variant == 'debug' || github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BOOKVOICE-complete-bundle
+          path: dist/BOOKVOICE-Android-bundle.zip
           if-no-files-found: error
 
       - name: Upload signed release APK
