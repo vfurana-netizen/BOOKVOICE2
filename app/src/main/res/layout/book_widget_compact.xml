@@ -37,6 +37,14 @@
         android:layout_margin="5dp"
         android:background="@drawable/book_widget_overlay"
         android:foregroundGravity="center">
+        <ProgressBar
+            android:id="@+id/widget_playing_spinner"
+            style="?android:attr/progressBarStyleSmall"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:indeterminate="true"
+            android:indeterminateTint="#83B9FF"
+            android:visibility="gone" />
         <TextView
             android:id="@+id/widget_state_icon"
             android:layout_width="match_parent"
