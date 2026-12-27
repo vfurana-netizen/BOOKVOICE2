@@ -63,7 +63,8 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0 cmake;3.22.1'
 
       - name: Install Android NDK for Edge TTS
-        uses: android-actions/setup-ndk@v1
+        id: setup-ndk
+        uses: nttld/setup-ndk@v1
         with:
           ndk-version: 30.0.14904198
           link-to-sdk: true
@@ -86,7 +87,7 @@ jobs:
       - name: Build Edge Neural TTS companion APK
         working-directory: edge-tts-android
         env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
           ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}
         run: |
           set -euo pipefail
