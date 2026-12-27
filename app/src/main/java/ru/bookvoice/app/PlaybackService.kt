@@ -31,6 +31,7 @@ class PlaybackService : Service() {
         const val ACTION_SEEK = "ru.bookvoice.app.SEEK"
         const val ACTION_SEEK_CHAR = "ru.bookvoice.app.SEEK_CHAR"
         const val ACTION_SKIP = "ru.bookvoice.app.SKIP"
+        const val ACTION_MODE_CHANGED = "ru.bookvoice.app.MODE_CHANGED"
         const val EXTRA_SEEK_INDEX = "seek_index"
         const val EXTRA_SEEK_CHAR = "seek_char"
         const val EXTRA_SKIP_SECONDS = "skip_seconds"
@@ -63,6 +64,7 @@ class PlaybackService : Service() {
     private var ruVoiceTts: TextToSpeech? = null
     @Volatile private var ruVoiceReady = false
     @Volatile private var ruVoiceInitializing = false
+    @Volatile private var ttsInitGeneration = 0
     private var engine: OfflineTts? = null
     private var initializing = false
     @Volatile private var serviceDestroyed = false
@@ -97,10 +99,31 @@ class PlaybackService : Service() {
             ACTION_SEEK -> seekTo(intent.getIntExtra(EXTRA_SEEK_INDEX, 0))
             ACTION_SEEK_CHAR -> seekToChar(intent.getIntExtra(EXTRA_SEEK_CHAR, 0))
             ACTION_SKIP -> skipBySeconds(intent.getIntExtra(EXTRA_SKIP_SECONDS, 0))
+            ACTION_MODE_CHANGED -> switchVoiceMode()
             ACTION_TOGGLE -> if (paused) startOrResume() else pause()
             ACTION_PLAY, null -> startOrResume()
         }
         return START_NOT_STICKY
+    }
+
+    private fun switchVoiceMode() {
+        val wasActive = !paused || pendingPlay ||
+            getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_PLAYING, false)
+        playbackToken++
+        ttsInitGeneration++
+        paused = true
+        pendingPlay = false
+        runCatching { ruVoiceTts?.stop() }
+        runCatching { ruVoiceTts?.shutdown() }
+        ruVoiceTts = null
+        ruVoiceReady = false
+        ruVoiceInitializing = false
+        mark("VOICE_MODE_SWITCH", "resume=$wasActive")
+        if (wasActive) {
+            paused = false
+            pendingPlay = true
+            startOrResume()
+        }
     }
 
     private fun startOrResume() {
@@ -241,6 +264,7 @@ class PlaybackService : Service() {
     private fun initializeAndroidTts(requireNetwork: Boolean) {
         if (ruVoiceInitializing || ruVoiceReady) return
         ruVoiceInitializing = true
+        val initGeneration = ++ttsInitGeneration
         mark(if (requireNetwork) "ONLINE_TTS_INIT" else "RUVOICE_OFFLINE_INIT")
         try {
             val savedEngine = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -269,7 +293,11 @@ class PlaybackService : Service() {
                 mark("RUVOICE_AUTO_SELECTED", "engine=$RUVOICE_ENGINE_PACKAGE")
             }
             val listener = TextToSpeech.OnInitListener { status ->
-                onOnlineTtsInitialized(status, selectedEngine, requireNetwork)
+                if (initGeneration == ttsInitGeneration && !serviceDestroyed) {
+                    onOnlineTtsInitialized(status, selectedEngine, requireNetwork)
+                } else {
+                    runCatching { ruVoiceTts?.shutdown() }
+                }
             }
             ruVoiceTts = if (selectedEngine.isBlank()) TextToSpeech(this, listener)
                 else TextToSpeech(this, listener, selectedEngine)
