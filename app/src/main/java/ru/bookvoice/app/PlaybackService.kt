@@ -303,15 +303,18 @@ class PlaybackService : Service() {
                     .apply()
                 mark("RUVOICE_AUTO_SELECTED", "engine=$RUVOICE_ENGINE_PACKAGE")
             }
+            lateinit var createdTts: TextToSpeech
             val listener = TextToSpeech.OnInitListener { status ->
-                if (initGeneration == ttsInitGeneration && !serviceDestroyed) {
+                if (initGeneration == ttsInitGeneration && !serviceDestroyed &&
+                    ruVoiceTts === createdTts) {
                     onOnlineTtsInitialized(status, selectedEngine, requireNetwork)
                 } else {
-                    runCatching { ruVoiceTts?.shutdown() }
+                    runCatching { createdTts.stop(); createdTts.shutdown() }
                 }
             }
-            ruVoiceTts = if (selectedEngine.isBlank()) TextToSpeech(this, listener)
+            createdTts = if (selectedEngine.isBlank()) TextToSpeech(this, listener)
                 else TextToSpeech(this, listener, selectedEngine)
+            ruVoiceTts = createdTts
         } catch (e: Throwable) {
             ruVoiceInitializing = false
             showSpeechError("Не удалось запустить голосовой движок: ${e.localizedMessage ?: e.javaClass.simpleName}")
