@@ -54,6 +54,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (!ttsPreferences.contains(PlaybackService.KEY_TTS_VOICE)) {
             ttsPreferences.edit().putString(PlaybackService.KEY_TTS_VOICE, "ru-RU-DmitryNeural").apply()
         }
+        if (!ttsPreferences.contains(PlaybackService.KEY_VOICE_MODE)) {
+            ttsPreferences.edit().putString(
+                PlaybackService.KEY_VOICE_MODE,
+                PlaybackService.VOICE_MODE_ONLINE
+            ).apply()
+        }
         buildScreen()
         renderLibrary()
         val diagnostic = runCatching {
@@ -591,7 +597,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val onlineChoice = android.widget.RadioButton(this).apply {
             id = android.view.View.generateViewId()
-            text = "Онлайн · сетевой русский TTS телефона"
+            text = "Онлайн · Edge Neural AI (интернет)"
             textSize = 15f
             setTextColor(0xFFE7EDF5.toInt())
             isChecked = savedMode == PlaybackService.VOICE_MODE_ONLINE
@@ -601,7 +607,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         panel.addView(modeGroup)
 
         panel.addView(TextView(this).apply {
-            text = "Офлайн: встроенный голос Piper, интернет не нужен. Онлайн: сетевой русский голос установленного TTS-движка. Если русского голоса нет, открой настройки TTS телефона и установи русский голос."
+            text = "Онлайн: нейросетевые голоса Edge, нужен интернет. Офлайн: встроенные Piper Руслан и Ирина, интернет не нужен. Онлайн-сервис может быть временно недоступен, тогда переключись на Piper."
             textSize = 12f
             setLineSpacing(dp(3).toFloat(), 1.0f)
             setTextColor(0xFFAAB6C5.toInt())
@@ -656,7 +662,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .putFloat(PlaybackService.KEY_SPEED, 0.65f + speed.progress / 100f)
                     .apply()
                 toast(if (mode == PlaybackService.VOICE_MODE_ONLINE)
-                    "Выбран онлайн-голос. Проверь наличие русского сетевого голоса в Android TTS."
+                    "Выбран Edge Neural. Интернет обязателен."
                 else "Выбран встроенный офлайн-голос Piper.")
             }
             .setNegativeButton("Отмена", null)
