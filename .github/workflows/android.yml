@@ -80,10 +80,10 @@ jobs:
 
       - name: Build bundled Edge neural TTS engine
         shell: bash
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/27.2.12479018
         run: |
           set -euo pipefail
+          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
+          test -d "$ANDROID_NDK_HOME"
           EDGE_COMMIT="492c86488abf0f35c432ede490b908310d473fe8"
           git clone --filter=blob:none https://github.com/Initsnow/edge-tts-android.git /tmp/edge-tts-android
           git -C /tmp/edge-tts-android checkout "$EDGE_COMMIT"
