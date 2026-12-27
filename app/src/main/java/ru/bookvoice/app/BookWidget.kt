@@ -59,6 +59,7 @@ class BookWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_progress_text, if (totalChars > 0) "$progress%" else "—")
             }
             views.setTextViewText(R.id.widget_state_icon, when { stopped -> "■"; playing -> "Ⅱ"; else -> "▶" })
+            views.setViewVisibility(R.id.widget_playing_spinner, if (playing) android.view.View.VISIBLE else android.view.View.GONE)
 
             val action = Intent(context, PlaybackService::class.java).setAction(
                 if (playing) PlaybackService.ACTION_PAUSE else PlaybackService.ACTION_PLAY
