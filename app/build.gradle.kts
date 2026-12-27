@@ -26,6 +26,13 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            // When the persistent key is available, use it for both APK variants.
+            // This prevents signature mismatches between debug and release installs.
+            if (!System.getenv("BOOKVOICE_KEYSTORE_PATH").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
         getByName("release") {
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
