@@ -1,8 +1,9 @@
 package ru.bookvoice.app
 
 /**
- * Speech-only phrase splitting. Unlike reader pages, phrases end at punctuation
- * so the voice engine can insert natural pauses without changing page navigation.
+ * Speech-only phrase splitting. Keep a complete sentence together whenever it
+ * fits the engine limit: neural voices need sentence context for natural
+ * intonation. Split at commas only when a sentence is too long for one chunk.
  */
 internal object SpeechChunker {
     data class Chunk(val text: String, val start: Int, val end: Int)
@@ -20,28 +21,35 @@ internal object SpeechChunker {
 
         while (cursor < source.length) {
             val hardEnd = (cursor + limit).coerceAtMost(source.length)
-            var boundary = -1
-            for (i in cursor until hardEnd) {
-                if (sentenceMarks.any { it == source[i] } || pauseMarks.any { it == source[i] }) {
-                    boundary = i + 1
-                    break
-                }
-            }
+            val sentenceEnd = (cursor until hardEnd)
+                .firstOrNull { index -> sentenceMarks.any { it == source[index] } }
+                ?.plus(1)
 
-            if (boundary < 0) {
-                if (hardEnd == source.length) {
-                    boundary = source.length
-                } else {
-                    val space = source.lastIndexOf(' ', hardEnd - 1).takeIf { it > cursor }
-                    boundary = space ?: hardEnd
+            val boundary = when {
+                sentenceEnd != null -> sentenceEnd
+                hardEnd == source.length -> source.length
+                else -> {
+                    val pauseEnd = (cursor until hardEnd)
+                        .lastOrNull { index -> pauseMarks.any { it == source[index] } }
+                        ?.plus(1)
+                    val minPreferred = cursor + (limit / 2)
+                    when {
+                        pauseEnd != null && pauseEnd >= minPreferred -> pauseEnd
+                        else -> source.lastIndexOf(' ', hardEnd - 1)
+                            .takeIf { it >= minPreferred }
+                            ?: hardEnd
+                    }
                 }
-            }
+            }.coerceIn(cursor + 1, source.length)
 
-            boundary = boundary.coerceIn(cursor + 1, source.length)
             var end = boundary
             while (end > cursor && source[end - 1].isWhitespace()) end--
             if (end > cursor) {
-                result += Chunk(source.substring(cursor, end), baseOffset + cursor, baseOffset + end)
+                result += Chunk(
+                    text = source.substring(cursor, end),
+                    start = baseOffset + cursor,
+                    end = baseOffset + end
+                )
             }
             cursor = boundary
             while (cursor < source.length && source[cursor].isWhitespace()) cursor++
