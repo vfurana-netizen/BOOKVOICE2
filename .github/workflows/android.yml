@@ -42,6 +42,7 @@ jobs:
         id: signing
         if: github.event_name == 'push' || inputs.build_variant == 'release'
         env:
+          SIGNING_BUNDLE_JSON: ${{ secrets.BOOKVOICE_SIGNING_BUNDLE_JSON }}
           KEYSTORE_BASE64: ${{ secrets.BOOKVOICE_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.BOOKVOICE_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.BOOKVOICE_KEY_ALIAS }}
@@ -50,6 +51,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ -n "$SIGNING_BUNDLE_JSON" ]]; then
+            mapfile -t signing_values < <(python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("keystore_base64", "")); print(d.get("store_password", "")); print(d.get("key_alias", "")); print(d.get("key_password", ""))' <<< "$SIGNING_BUNDLE_JSON")
+            if [[ "${#signing_values[@]}" -ne 4 ]]; then
+              echo "BOOKVOICE_SIGNING_BUNDLE_JSON has an invalid structure." >&2
+              exit 1
+            fi
+            KEYSTORE_BASE64="${signing_values[0]}"
+            KEYSTORE_PASSWORD="${signing_values[1]}"
+            KEY_ALIAS="${signing_values[2]}"
+            KEY_PASSWORD="${signing_values[3]}"
+          fi
           if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
             if [[ "$BUILD_VARIANT" == "release" ]]; then
               echo "Missing persistent BOOKVOICE signing secrets." >&2
