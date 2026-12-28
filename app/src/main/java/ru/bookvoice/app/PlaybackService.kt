@@ -172,6 +172,11 @@ class PlaybackService : Service() {
         val voiceMode = getSharedPreferences(PREFS, MODE_PRIVATE)
             .getString(KEY_VOICE_MODE, VOICE_MODE_OFFLINE) ?: VOICE_MODE_OFFLINE
 
+        if (voiceMode == VOICE_MODE_ONLINE) {
+            paused = false
+            if (ruVoiceReady) speakOnlineCurrent() else initializeOnlineTts()
+            return
+        }
 
         if (engine != null) {
             pendingPlay = false
