@@ -146,7 +146,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         readerCard.addView(bookPreviewView, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(12)
         })
-        mainContent.addView(readerCard, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+        readerCard.isClickable = true
+        readerCard.isFocusable = true
+        readerCard.setOnClickListener { showReadingPage() }
+        mainContent.addView(readerCard, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(8)
             bottomMargin = dp(18)
         })
