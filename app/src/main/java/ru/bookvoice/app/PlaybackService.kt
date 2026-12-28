@@ -90,6 +90,7 @@ class PlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        activeBookId = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_BOOK_ID, "").orEmpty()
         startForeground(NOTIFICATION_ID, notification("Подготовка русского голоса"))
         when (intent?.action) {
             ACTION_PAUSE -> pause()
