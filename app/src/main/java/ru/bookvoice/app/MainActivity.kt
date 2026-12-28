@@ -221,7 +221,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(28))
-            setBackgroundColor(0xFF0B111B.toInt())
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF111C2B.toInt(), 0xFF090F19.toInt(), 0xFF142033.toInt())
+            )
         }
         libraryScroll = ScrollView(this).apply { isFillViewport = true; addView(page); visibility = android.view.View.GONE }
         val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -300,7 +303,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(14))
-            background = GlassSurfaceDrawable(0xFF101824.toInt(), 0f, 0x557F9DBE)
+            background = GlassSurfaceDrawable(0xFF101824.toInt(), dp(28).toFloat(), 0x887F9DBE)
         }
         lateinit var dialog: android.app.Dialog
         val topBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -1014,9 +1017,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFFEAF0FA.toInt())
         val radius = if (primary) 23 else 19
         val surface = rounded(
-            if (primary) 0xFF315F9B.toInt() else 0xFF26364B.toInt(),
+            if (primary) 0xFF315F9B.toInt() else 0xFF1B2B3D.toInt(),
             dp(radius),
-            if (primary) 0x99D6E8FF.toInt() else 0x667F9DBE.toInt()
+            if (primary) 0xBBD6E8FF.toInt() else 0x887F9DBE.toInt()
         )
         val mask = android.graphics.drawable.GradientDrawable().apply {
             setColor(android.graphics.Color.WHITE)
