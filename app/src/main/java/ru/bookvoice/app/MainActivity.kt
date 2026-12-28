@@ -35,6 +35,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var statusView: TextView
     private lateinit var libraryInfoView: TextView
     private lateinit var seekBar: SeekBar
+    private lateinit var playToggleView: TextView
     private lateinit var elapsedView: TextView
     private lateinit var remainingView: TextView
     private val progressHandler = Handler(Looper.getMainLooper())
@@ -174,12 +175,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         skipRow.addView(playerButton("10 сек  ↷") { skipPlayback(10) }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(8) })
         player.addView(skipRow, margin(bottom = 12))
 
-        player.addView(playerButton("▶   ВОСПРОИЗВЕСТИ", true) { control(PlaybackService.ACTION_PLAY) },
-            LinearLayout.LayoutParams(-1, dp(62)).apply { bottomMargin = dp(8) })
-        val secondary = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        secondary.addView(playerButton("Ⅱ  Пауза") { control(PlaybackService.ACTION_PAUSE) }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        secondary.addView(playerButton("■  Стоп") { control(PlaybackService.ACTION_STOP) }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(8) })
-        player.addView(secondary)
+        playToggleView = playerButton("▶   ВОСПРОИЗВЕСТИ", true) {
+            val playing = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+                .getBoolean(PlaybackService.KEY_PLAYING, false)
+            control(if (playing) PlaybackService.ACTION_PAUSE else PlaybackService.ACTION_PLAY)
+        }
+        player.addView(playToggleView, LinearLayout.LayoutParams(-1, dp(62)))
         mainContent.addView(player)
 
         val actions = LinearLayout(this).apply {
@@ -578,6 +579,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }.getOrNull()?.substringAfter(" | ", "")?.replace(" | ", " · ")
         if (!diagnostic.isNullOrBlank()) statusView.text = "Состояние чтения: $diagnostic"
         val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+        val isPlaying = prefs.getBoolean(PlaybackService.KEY_PLAYING, false)
+        if (::playToggleView.isInitialized) {
+            playToggleView.text = if (isPlaying) "Ⅱ   ПАУЗА" else "▶   ВОСПРОИЗВЕСТИ"
+        }
         val bookId = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
         val charPosition = if (bookId.isNotBlank())
             prefs.getInt("position_chars_" + bookId, 0).coerceIn(0, length)
