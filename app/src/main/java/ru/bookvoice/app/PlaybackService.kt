@@ -171,18 +171,7 @@ class PlaybackService : Service() {
 
         val voiceMode = getSharedPreferences(PREFS, MODE_PRIVATE)
             .getString(KEY_VOICE_MODE, VOICE_MODE_OFFLINE) ?: VOICE_MODE_OFFLINE
-        val selectedTtsEngine = getSharedPreferences(PREFS, MODE_PRIVATE)
-            .getString(KEY_TTS_ENGINE, "").orEmpty()
-        if (voiceMode == VOICE_MODE_ONLINE) {
-            paused = false
-            if (ruVoiceReady) speakOnlineCurrent() else initializeOnlineTts()
-            return
-        }
-        if (selectedTtsEngine == RUVOICE_ENGINE_PACKAGE) {
-            paused = false
-            if (ruVoiceReady) speakOnlineCurrent() else initializeOfflineRuVoiceTts()
-            return
-        }
+
 
         if (engine != null) {
             pendingPlay = false
@@ -278,27 +267,9 @@ class PlaybackService : Service() {
         val initGeneration = ++ttsInitGeneration
         mark(if (requireNetwork) "ONLINE_TTS_INIT" else "RUVOICE_OFFLINE_INIT")
         try {
-            val savedEngine = getSharedPreferences(PREFS, MODE_PRIVATE)
-                .getString(KEY_TTS_ENGINE, "").orEmpty()
-            // RuVoice is offline-only. For online playback prefer the dedicated
-            // Edge Neural engine when installed; otherwise use the saved Android
-            // engine (or the system default). This keeps the two modes independent.
-            val selectedEngine = when {
-                savedEngine == EDGE_TTS_ENGINE_PACKAGE -> ""
-                requireNetwork && savedEngine == RUVOICE_ENGINE_PACKAGE -> ""
-                savedEngine.isNotBlank() -> savedEngine
-                !requireNetwork && isRuVoiceInstalled() -> RUVOICE_ENGINE_PACKAGE
-                else -> ""
-            }
-            if (requireNetwork && selectedEngine.isBlank()) {
-                mark("ONLINE_SYSTEM_ENGINE_SELECTED", "using Android default TTS; no companion app required")
-            }
-            if (!requireNetwork && savedEngine.isBlank() && selectedEngine == RUVOICE_ENGINE_PACKAGE) {
-                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                    .putString(KEY_TTS_ENGINE, RUVOICE_ENGINE_PACKAGE)
-                    .apply()
-                mark("RUVOICE_AUTO_SELECTED", "engine=$RUVOICE_ENGINE_PACKAGE")
-            }
+            // Online speech uses the phone's default network TTS provider.
+            // Offline speech is always the Piper Ruslan model bundled in this APK.
+            val selectedEngine = ""
             lateinit var createdTts: TextToSpeech
             val listener = TextToSpeech.OnInitListener { status ->
                 if (initGeneration == ttsInitGeneration && !serviceDestroyed &&
