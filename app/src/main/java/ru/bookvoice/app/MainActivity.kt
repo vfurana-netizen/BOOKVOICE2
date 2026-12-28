@@ -129,7 +129,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val player = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = rounded(0xFF151F2C.toInt(), dp(26), 0xFF2A3748.toInt())
+            background = GlassSurfaceDrawable(0xFF18283B.toInt(), dp(26).toFloat(), 0x887FA6CC.toInt())
             elevation = dp(2).toFloat()
         }
         player.addView(TextView(this).apply {
@@ -242,7 +242,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val voicePanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(13), dp(14), dp(13))
-            background = rounded(0xFF151F2C.toInt(), dp(22), 0xFF2A3748.toInt())
+            background = GlassSurfaceDrawable(0xFF18283B.toInt(), dp(22).toFloat(), 0x887FA6CC.toInt())
         }
         voicePanel.addView(TextView(this).apply {
             text = "ГОЛОС И ДВИЖОК"
@@ -1142,10 +1142,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFFEAF0FA.toInt())
         val radius = if (primary) 23 else 19
-        val surface = rounded(
+        val surface = GlassSurfaceDrawable(
             if (primary) 0xFF315F9B.toInt() else 0xFF26364B.toInt(),
-            dp(radius),
-            if (primary) 0x99D6E8FF.toInt() else 0x667F9DBE.toInt()
+            dp(radius).toFloat(),
+            if (primary) 0xBBD6E8FF.toInt() else 0x887F9DBE.toInt()
         )
         val mask = android.graphics.drawable.GradientDrawable().apply {
             setColor(android.graphics.Color.WHITE)
