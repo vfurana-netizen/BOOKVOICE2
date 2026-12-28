@@ -414,7 +414,7 @@ class PlaybackService : Service() {
         pendingPlay = false
         chunkStartedAtMs = 0L
         val rate = 1.0f
-        chunkDurationMs = (text.length / (15.0 * rate) * 1000.0).toLong().coerceAtLeast(1000)
+        chunkDurationMs = (text.length / 15.0 * 1000.0).toLong().coerceAtLeast(1000)
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, true).apply()
         updateWidget()
         val isOnlineMode = getSharedPreferences(PREFS, MODE_PRIVATE)
