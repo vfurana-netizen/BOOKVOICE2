@@ -303,7 +303,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(14))
-            background = GlassSurfaceDrawable(0xFF101824.toInt(), dp(28).toFloat(), 0x887F9DBE)
+            background = GlassSurfaceDrawable(0xFF101824.toInt(), dp(28).toFloat(), 0x887F9DBE.toInt())
         }
         lateinit var dialog: android.app.Dialog
         val topBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
