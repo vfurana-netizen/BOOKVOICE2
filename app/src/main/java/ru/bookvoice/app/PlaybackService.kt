@@ -345,8 +345,9 @@ class PlaybackService : Service() {
                             "alexander", "aleksandr", "pavel", "maxim", "maksim", "ruslan",
                             "sergey", "sergei", "nikolai", "nikolay").any { metadata.contains(it) }
                 }
-                val selectedVoice = matchingModeVoices.firstOrNull { it.name == savedVoiceName }
-                    ?: if (requireNetwork) maleVoice else matchingModeVoices.maxByOrNull { it.quality }
+                val selectedVoice = if (requireNetwork) maleVoice
+                    else matchingModeVoices.firstOrNull { it.name == savedVoiceName }
+                        ?: matchingModeVoices.maxByOrNull { it.quality }
                 if (selectedVoice == null) {
                     val modeLabel = if (requireNetwork) "сетевого" else "офлайн"
                     mark("TTS_VOICE_NOT_FOUND", "engine=${selectedEngine} network=${requireNetwork} available=${availableRussianVoices.map { it.name }}")
