@@ -11,8 +11,8 @@ android {
         applicationId = "ru.bookvoice.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 33
-        versionName = "0.17.5"
+        versionCode = 44
+        versionName = "0.17.16"
     }
 
     signingConfigs {
