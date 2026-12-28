@@ -1,5 +1,5 @@
-name: Android APK
-# Pushes run verification builds. Releases require the persistent signing key.
+name: Android verification and Play release
+# Pushes run verification builds. Play releases require the persistent signing key.
 
 on:
   push:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       build_variant:
-        description: APK type
+        description: Build type
         required: true
         type: choice
         options:
@@ -112,7 +112,15 @@ jobs:
         uses: gradle/gradle-build-action@v3
         with:
           gradle-version: "8.9"
-          arguments: assembleRelease --stacktrace
+          arguments: assembleRelease bundleRelease --stacktrace
+
+      - name: Upload signed release AAB
+        if: inputs.build_variant == 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BOOKVOICE-google-play-aab
+          path: app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
 
       - name: Upload debug APK
         if: inputs.build_variant == 'debug' || github.event_name == 'push'
@@ -126,6 +134,6 @@ jobs:
         if: inputs.build_variant == 'release'
         uses: actions/upload-artifact@v4
         with:
-          name: BOOKVOICE-release-signed
+          name: BOOKVOICE-release-signed-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
