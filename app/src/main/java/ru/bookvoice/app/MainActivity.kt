@@ -195,22 +195,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             LinearLayout.LayoutParams(0, dp(54), 1f).apply { leftMargin = dp(8) })
         mainContent.addView(actions)
 
-        val voicePanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(13), dp(14), dp(13))
-            background = rounded(0xFF151F2C.toInt(), dp(22), 0xFF2A3748.toInt())
-        }
-        voicePanel.addView(TextView(this).apply {
-            text = "ГОЛОС И ДВИЖОК"
-            textSize = 10f; letterSpacing = 0.14f; setTextColor(0xFF9AA9BA.toInt())
-        })
-        voicePanel.addView(playerButton("Встроенный русский голос Piper и скорость  ›") { showVoiceSettings() },
-            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(7) })
-        voicePanel.addView(TextView(this).apply {
-            text = "Piper · встроенный русский офлайн-голос"
-            textSize = 12f; setTextColor(0xFF9AA9BA.toInt())
-        }, margin(top = 5))
-        mainContent.addView(voicePanel)
         statusView = TextView(this).apply {
             text = "Готово к чтению"
             textSize = 11f; setTextColor(0xFF8292A6.toInt())
@@ -243,10 +227,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
         page.addView(playerButton("＋   Добавить книги") { chooseBooks() },
             LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(10) })
-        page.addView(playerButton("↗  Создать резервную копию") { createLibraryBackup() },
-            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-        page.addView(playerButton("↙  Восстановить резервную копию") { restoreLibraryBackup() },
-            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
         libraryInfoView = TextView(this).apply {
             text = "FB2 · EPUB · TXT · PDF · DOCX · HTML · RTF"
             textSize = 11f; setTextColor(0xFF9AA9BA.toInt())
