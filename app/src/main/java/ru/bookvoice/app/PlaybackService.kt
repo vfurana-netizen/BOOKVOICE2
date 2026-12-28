@@ -65,6 +65,9 @@ class PlaybackService : Service() {
     @Volatile private var serviceDestroyed = false
     private var chunks: List<String> = emptyList()
     private var chunkRanges: List<TextChunker.Chunk> = emptyList()
+    // Keep the service's book identity stable while it is shutting down.
+    // MainActivity may select another book before onDestroy() is called.
+    private var activeBookId: String = ""
     private var index = 0
     private var baseCharOffset = 0
     @Volatile private var chunkStartedAtMs = 0L
@@ -116,6 +119,7 @@ class PlaybackService : Service() {
             }
             val positionPrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
             val bookId = positionPrefs.getString(KEY_BOOK_ID, "").orEmpty()
+            activeBookId = bookId
             baseCharOffset = if (bookId.isNotBlank()) positionPrefs.getInt("position_chars_$bookId", 0) else 0
             baseCharOffset = baseCharOffset.coerceIn(0, text.length)
             chunks = splitForTts(text.substring(baseCharOffset), CHUNK_LIMIT)
@@ -483,13 +487,12 @@ class PlaybackService : Service() {
 
     private fun savePlaybackPosition() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        val activeBookId = prefs.getString(KEY_BOOK_ID, "").orEmpty()
+        val bookId = activeBookId
+        if (bookId.isBlank()) return
         prefs.edit().apply {
             putInt(KEY_POSITION, index)
-            if (activeBookId.isNotBlank()) {
-                putInt("position_$activeBookId", index)
-                putInt("position_chars_$activeBookId", absoluteCharPosition())
-            }
+            putInt("position_$bookId", index)
+            putInt("position_chars_$bookId", absoluteCharPosition())
         }.apply()
     }
 
