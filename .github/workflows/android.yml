@@ -22,6 +22,10 @@ on:
           - release
         default: debug
 
+concurrency:
+  group: bookvoice-android-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -81,7 +85,16 @@ jobs:
           done < <(find /tmp/sherpa-native -type f -path '*/arm64-v8a/*.so' -print0)
           test -s /tmp/sherpa-onnx/android/SherpaOnnxAar/sherpa_onnx/src/main/jniLibs/arm64-v8a/libsherpa-onnx-jni.so
           cd /tmp/sherpa-onnx/android/SherpaOnnxAar
-          ./gradlew :sherpa_onnx:assembleRelease --stacktrace
+          built=0
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon :sherpa_onnx:assembleRelease --stacktrace; then
+              built=1
+              break
+            fi
+            echo "Sherpa AAR build attempt $attempt failed; retrying after a short delay."
+            sleep 20
+          done
+          test "$built" -eq 1
           mkdir -p "$GITHUB_WORKSPACE/app/libs"
           cp sherpa_onnx/build/outputs/aar/sherpa_onnx-release.aar "$GITHUB_WORKSPACE/app/libs/sherpa_onnx-release.aar"
 
