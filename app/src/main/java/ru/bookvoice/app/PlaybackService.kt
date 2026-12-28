@@ -361,8 +361,7 @@ class PlaybackService : Service() {
                                         .apply()
                                 }
                                 chunkStartedAtMs = System.currentTimeMillis() -
-                                    ((start.toLong() * 1000L) / (15L * getSharedPreferences(PREFS, MODE_PRIVATE)
-                                        1.0f).toLong().coerceAtLeast(1L))
+                                    ((start.toLong() * 1000L) / 15L)
                             }
                         }
                     }
@@ -414,8 +413,7 @@ class PlaybackService : Service() {
         paused = false
         pendingPlay = false
         chunkStartedAtMs = 0L
-        val rate = getSharedPreferences(PREFS, MODE_PRIVATE)
-            1.0f
+        val rate = 1.0f
         chunkDurationMs = (text.length / (15.0 * rate) * 1000.0).toLong().coerceAtLeast(1000)
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, true).apply()
         updateWidget()
@@ -502,8 +500,7 @@ class PlaybackService : Service() {
                     text = text,
                     config = GenerationConfig(
                         sid = 0,
-                        speed = getSharedPreferences(PREFS, MODE_PRIVATE)
-                            1.0f,
+                        speed = 1.0f,
                         silenceScale = 1.15f
                     )
                 )
