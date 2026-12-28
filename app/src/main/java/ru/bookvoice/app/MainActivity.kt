@@ -294,210 +294,108 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         TextChunker.split(source, limit).map { it.text }
 
     private fun showReadingPage() {
-        val fullText = runCatching { java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8) }.getOrNull()
-        if (fullText.isNullOrBlank()) { toast("Сначала выбери книгу"); return }
-        val displayChunks = splitTextForDisplay(fullText, 420)
-        if (displayChunks.isEmpty()) { toast("В книге нет текста"); return }
+        val fullText = runCatching {
+            java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8)
+        }.getOrNull()
+        if (fullText.isNullOrBlank()) {
+            toast("Сначала выбери книгу в библиотеке")
+            return
+        }
 
+        val pages = TextChunker.split(fullText, 1800)
+        if (pages.isEmpty()) {
+            toast("В книге нет текста")
+            return
+        }
         val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
         val bookId = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
-        val pageRanges = TextChunker.split(fullText, 420)
-        fun pageForChar(charPos: Int): Int {
-            if (pageRanges.isEmpty()) return 0
-            val position = charPos.coerceIn(0, fullText.length)
-            val page = pageRanges.indexOfFirst { position < it.end }
-            return if (page >= 0) page else pageRanges.lastIndex
+        val savedChar = if (bookId.isBlank()) 0 else
+            prefs.getInt("position_chars_$bookId", 0).coerceIn(0, fullText.length)
+        var pageIndex = pages.indexOfFirst { savedChar < it.end }.let {
+            if (it < 0) pages.lastIndex else it
         }
-        fun charForPage(page: Int): Int = pageStartChar(fullText, displayChunks, page)
-
-        val savedChars = if (bookId.isNotBlank()) prefs.getInt("position_chars_$bookId", 0) else 0
-        var selected = pageForChar(savedChars)
-        var userBrowsing = false
-        var userDragging = false
-        var lastPlaybackPage = selected
 
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(14))
-            background = GlassSurfaceDrawable(0xFF101824.toInt(), 0f, 0x557F9DBE)
+            setPadding(dp(20), dp(14), dp(20), dp(18))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF101A2B.toInt(), 0xFF080D17.toInt())
+            )
         }
-        lateinit var dialog: android.app.Dialog
-        val topBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val pageLabel = TextView(this).apply {
-            textSize = 14f
+            textSize = 13f
             setTextColor(0xFFE2C18A.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         }
-        topBar.addView(pageLabel, LinearLayout.LayoutParams(0, dp(48), 1f))
-        topBar.addView(playerButton("Закрыть") { dialog.dismiss() }, LinearLayout.LayoutParams(dp(104), dp(42)))
-        
-        val pageText = TextView(this).apply {
+        top.addView(pageLabel, LinearLayout.LayoutParams(0, dp(48), 1f))
+        lateinit var dialog: android.app.Dialog
+        top.addView(playerButton("Закрыть") { dialog.dismiss() }, LinearLayout.LayoutParams(dp(96), dp(42)))
+        panel.addView(top)
+
+        val textView = TextView(this).apply {
             textSize = 20f
             setTextColor(0xFFE7EDF5.toInt())
             setLineSpacing(dp(7).toFloat(), 1.08f)
-            setPadding(dp(2), dp(8), dp(2), dp(20))
-            textIsSelectable = false
+            setPadding(dp(2), dp(10), dp(2), dp(24))
         }
         val scroller = ScrollView(this).apply {
             isFillViewport = true
             overScrollMode = android.view.View.OVER_SCROLL_NEVER
-            addView(pageText, android.widget.FrameLayout.LayoutParams(-1, -2))
+            addView(textView, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
-        val positionBar = SeekBar(this).apply {
-            max = displayChunks.lastIndex
-            progress = selected
-            progressTintList = android.content.res.ColorStateList.valueOf(0xFF61C9B8.toInt())
-            thumbTintList = android.content.res.ColorStateList.valueOf(0xFF8CE0D2.toInt())
-        }
-        var highlightedRange: Pair<Int, Int>? = null
-        fun highlightAt(absoluteChar: Int, scrollToText: Boolean = false) {
-            if (selected !in displayChunks.indices) return
-            val chunk = displayChunks[selected]
-            val pageStart = charForPage(selected)
-            val local = (absoluteChar - pageStart).coerceIn(0, chunk.length)
-            var start = local
-            while (start > 0 && chunk[start - 1] !in charArrayOf('.', '!', '?', '…', '\n')) start--
-            while (start < chunk.length && chunk[start].isWhitespace()) start++
-            var end = local
-            while (end < chunk.length && chunk[end] !in charArrayOf('.', '!', '?', '…', '\n')) end++
-            if (end < chunk.length) end++
-            if (end <= start) return
-            val range = start to end
-            if (highlightedRange == range && pageText.text is android.text.Spannable) return
-            val styled = android.text.SpannableString(chunk)
-            styled.setSpan(
-                android.text.style.BackgroundColorSpan(0xFF315B78.toInt()),
-                start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-            styled.setSpan(
-                android.text.style.ForegroundColorSpan(0xFFFFFFFF.toInt()),
-                start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-            styled.setSpan(
-                android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
-                start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-            pageText.text = styled
-            highlightedRange = range
-            if (scrollToText) {
-                pageText.post {
-                    val layout = pageText.layout ?: return@post
-                    val line = layout.getLineForOffset(start)
-                    val y = layout.getLineTop(line) - dp(80)
-                    scroller.smoothScrollTo(0, y.coerceAtLeast(0))
-                }
-            }
-        }
-        fun renderPage(page: Int) {
-            selected = page.coerceIn(0, displayChunks.lastIndex)
-            pageLabel.text = "СТРАНИЦА  ${selected + 1} / ${displayChunks.size}"
-            pageText.text = displayChunks[selected]
-            highlightedRange = null
-            if (positionBar.progress != selected) positionBar.progress = selected
+        panel.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        fun renderPage() {
+            val page = pages[pageIndex]
+            pageLabel.text = "СТРАНИЦА \${pageIndex + 1} / \${pages.size}"
+            textView.text = page.text
             scroller.scrollTo(0, 0)
         }
-        fun goToAudioPosition() {
-            val intent = Intent(this, PlaybackService::class.java).setAction(PlaybackService.ACTION_SEEK_CHAR)
-                .putExtra(PlaybackService.EXTRA_SEEK_CHAR, charForPage(selected))
-            try {
-                if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-                userBrowsing = false
-                toast("Переход к выбранной странице")
-            } catch (_: Exception) { toast("Не удалось перейти к выбранной странице") }
-        }
-        positionBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onStartTrackingTouch(bar: SeekBar?) { userDragging = true; userBrowsing = true }
-            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) renderPage(progress)
-            }
-            override fun onStopTrackingTouch(bar: SeekBar?) { userDragging = false }
-        })
 
-        val navigation = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        navigation.addView(playerButton("‹  Назад") { userBrowsing = true; renderPage(selected - 1) },
-            LinearLayout.LayoutParams(0, dp(46), 1f))
-        navigation.addView(playerButton("Вперёд  ›") { userBrowsing = true; renderPage(selected + 1) },
-            LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(8) })
-
-        val audioControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        audioControls.addView(playerButton("↶  10 сек") { skipPlayback(-10) }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        audioControls.addView(playerButton("10 сек  ↷") { skipPlayback(10) }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(6) })
-
-        panel.addView(topBar)
-        panel.addView(audioControls, margin(top = 4, bottom = 8))
-        panel.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f))
-        panel.addView(navigation, margin(top = 8, bottom = 3))
-        panel.addView(positionBar)
-        panel.addView(playerButton("ПЕРЕЙТИ К ЭТОЙ СТРАНИЦЕ В АУДИО", true) { goToAudioPosition() },
-            LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(5) })
-
-        // Swipe left/right changes the reading page; vertical movement remains native ScrollView scrolling.
         var downX = 0f
         var downY = 0f
-        val swipeListener = android.view.View.OnTouchListener { _, event ->
+        val swipe = android.view.View.OnTouchListener { _, event ->
             when (event.action) {
-                android.view.MotionEvent.ACTION_DOWN -> { downX = event.x; downY = event.y; false }
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downX = event.x
+                    downY = event.y
+                    false
+                }
                 android.view.MotionEvent.ACTION_UP -> {
                     val dx = event.x - downX
                     val dy = event.y - downY
-                    if (kotlin.math.abs(dx) > dp(64) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.25f) {
-                        userBrowsing = true
-                        renderPage(if (dx < 0) selected + 1 else selected - 1)
+                    if (kotlin.math.abs(dx) > dp(72) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.3f) {
+                        pageIndex = (pageIndex + if (dx < 0) 1 else -1).coerceIn(0, pages.lastIndex)
+                        renderPage()
                         true
                     } else false
                 }
                 else -> false
             }
         }
-        scroller.setOnTouchListener(swipeListener)
-        pageText.setOnTouchListener(swipeListener)
+        textView.setOnTouchListener(swipe)
+        scroller.setOnTouchListener(swipe)
 
         dialog = android.app.Dialog(this)
         dialog.setContentView(panel)
-        dialog.window?.let { window ->
-            window.setBackgroundDrawableResource(android.R.color.transparent)
-            window.setLayout(-1, -1)
-            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-            window.statusBarColor = android.graphics.Color.TRANSPARENT
-            window.navigationBarColor = android.graphics.Color.TRANSPARENT
-            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            window.setDimAmount(0.24f)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                window.attributes = window.attributes.apply { blurBehindRadius = dp(28) }
-            }
-            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        dialog.window?.let { win ->
+            win.setBackgroundDrawableResource(android.R.color.transparent)
+            win.setLayout(-1, -1)
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(win, false)
             ViewCompat.setOnApplyWindowInsetsListener(panel) { view, insets ->
                 val bars = insets.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
-                view.setPadding(dp(20), dp(12) + bars.top, dp(20), dp(14) + bars.bottom)
+                view.setPadding(dp(20), dp(14) + bars.top, dp(20), dp(18) + bars.bottom)
                 insets
             }
         }
-        renderPage(selected)
+        renderPage()
         dialog.show()
         dialog.window?.setLayout(-1, -1)
-
-        val sync = object : Runnable {
-            override fun run() {
-                if (!dialog.isShowing) return
-                if (!userBrowsing && !userDragging &&
-                    prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty() == bookId) {
-                    val charPos = if (bookId.isNotBlank()) prefs.getInt("position_chars_$bookId", 0) else 0
-                    val playbackPage = pageForChar(charPos)
-                    val isPlaying = prefs.getBoolean(PlaybackService.KEY_PLAYING, false)
-                    if (isPlaying && playbackPage != lastPlaybackPage) {
-                        lastPlaybackPage = playbackPage
-                        renderPage(playbackPage)
-                        highlightAt(charPos, scrollToText = true)
-                    } else if (isPlaying && playbackPage == selected) {
-                        highlightAt(charPos, scrollToText = false)
-                    }
-                }
-                pageLabel.postDelayed(this, 700)
-            }
-        }
-        pageLabel.post(sync)
-        dialog.setOnDismissListener { pageLabel.removeCallbacks(sync) }
     }
 
     private fun showVoiceSettings() {
