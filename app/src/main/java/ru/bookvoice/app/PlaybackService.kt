@@ -760,6 +760,9 @@ class PlaybackService : Service() {
 
     private fun showSpeechError(message: String) {
         mark("PLAYBACK_ERROR", message)
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(applicationContext, message, android.widget.Toast.LENGTH_LONG).show()
+        }
         paused = true
         pendingPlay = false
         playbackToken++
