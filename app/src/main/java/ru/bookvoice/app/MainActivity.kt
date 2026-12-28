@@ -352,7 +352,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         fun renderPage() {
             val page = pages[pageIndex]
-            pageLabel.text = "СТРАНИЦА \${pageIndex + 1} / \${pages.size}"
+            pageLabel.text = "СТРАНИЦА ${pageIndex + 1} / ${pages.size}"
             textView.text = page.text
             scroller.scrollTo(0, 0)
         }
