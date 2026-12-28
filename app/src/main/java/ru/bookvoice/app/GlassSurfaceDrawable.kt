@@ -10,9 +10,10 @@ import android.graphics.Shader
 import android.graphics.drawable.Drawable
 
 /**
- * Lightweight frosted-glass surface used by the native-view UI.
- * Keeps the original tinted palette while adding layered translucency,
- * a specular top edge and a restrained inner highlight.
+ * Frosted-glass surface for BOOKVOICE.
+ *
+ * Uses translucent layered gradients, a soft specular reflection and fine
+ * inner/outer borders. The host view supplies elevation and touch ripple.
  */
 internal class GlassSurfaceDrawable(
     baseColor: Int,
@@ -20,63 +21,99 @@ internal class GlassSurfaceDrawable(
     strokeColor: Int
 ) : Drawable() {
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val reflectionPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val lowerShadePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1f
+        strokeWidth = 1.15f
         color = strokeColor
     }
-    private val innerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val innerBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1f
-        color = 0x22FFFFFF
+        color = 0x25FFFFFF
     }
     private val boundsRect = RectF()
     private val innerRect = RectF()
-    private val sheenPath = Path()
-    private val topColor = Color.argb(118, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
-    private val middleColor = Color.argb(78, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
-    private val bottomColor = Color.argb(104, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
+    private val reflectionPath = Path()
+    private val lowerPath = Path()
+    private val red = Color.red(baseColor)
+    private val green = Color.green(baseColor)
+    private val blue = Color.blue(baseColor)
 
     override fun onBoundsChange(bounds: android.graphics.Rect) {
         super.onBoundsChange(bounds)
         boundsRect.set(bounds)
-        innerRect.set(boundsRect.left + 1f, boundsRect.top + 1f, boundsRect.right - 1f, boundsRect.bottom - 1f)
+        innerRect.set(boundsRect.left + 1.2f, boundsRect.top + 1.2f,
+            boundsRect.right - 1.2f, boundsRect.bottom - 1.2f)
+
         fillPaint.shader = LinearGradient(
             0f, boundsRect.top, 0f, boundsRect.bottom,
-            intArrayOf(topColor, middleColor, bottomColor), null, Shader.TileMode.CLAMP
+            intArrayOf(
+                Color.argb(104, red, green, blue),
+                Color.argb(72, red, green, blue),
+                Color.argb(88, red, green, blue)
+            ), null, Shader.TileMode.CLAMP
         )
-        sheenPaint.shader = LinearGradient(
-            0f, boundsRect.top, 0f, boundsRect.top + boundsRect.height() * 0.48f,
-            intArrayOf(0x20FFFFFF, 0x08FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP
+        reflectionPaint.shader = LinearGradient(
+            0f, boundsRect.top, 0f, boundsRect.top + boundsRect.height() * 0.58f,
+            intArrayOf(0x35FFFFFF, 0x13FFFFFF, 0x00FFFFFF),
+            null, Shader.TileMode.CLAMP
         )
-        sheenPath.reset()
-        sheenPath.moveTo(boundsRect.left + cornerRadius, boundsRect.top + 1f)
-        sheenPath.lineTo(boundsRect.right - cornerRadius, boundsRect.top + 1f)
-        sheenPath.lineTo(boundsRect.right - cornerRadius * 0.55f, boundsRect.top + boundsRect.height() * 0.42f)
-        sheenPath.quadTo(boundsRect.centerX(), boundsRect.top + boundsRect.height() * 0.55f,
-            boundsRect.left + cornerRadius * 0.55f, boundsRect.top + boundsRect.height() * 0.42f)
-        sheenPath.close()
+        lowerShadePaint.shader = LinearGradient(
+            0f, boundsRect.centerY(), 0f, boundsRect.bottom,
+            intArrayOf(0x00000000, 0x18000000, 0x26000000),
+            null, Shader.TileMode.CLAMP
+        )
+
+        reflectionPath.reset()
+        reflectionPath.moveTo(boundsRect.left + cornerRadius, boundsRect.top + 1f)
+        reflectionPath.lineTo(boundsRect.right - cornerRadius, boundsRect.top + 1f)
+        reflectionPath.lineTo(boundsRect.right - cornerRadius * 0.5f,
+            boundsRect.top + boundsRect.height() * 0.36f)
+        reflectionPath.quadTo(boundsRect.centerX(),
+            boundsRect.top + boundsRect.height() * 0.52f,
+            boundsRect.left + cornerRadius * 0.5f,
+            boundsRect.top + boundsRect.height() * 0.36f)
+        reflectionPath.close()
+
+        lowerPath.reset()
+        lowerPath.moveTo(boundsRect.left, boundsRect.centerY())
+        lowerPath.lineTo(boundsRect.right, boundsRect.centerY())
+        lowerPath.lineTo(boundsRect.right, boundsRect.bottom)
+        lowerPath.lineTo(boundsRect.left, boundsRect.bottom)
+        lowerPath.close()
     }
 
     override fun draw(canvas: Canvas) {
         canvas.drawRoundRect(boundsRect, cornerRadius, cornerRadius, fillPaint)
-        canvas.drawPath(sheenPath, sheenPaint)
-        canvas.drawRoundRect(boundsRect, cornerRadius, cornerRadius, strokePaint)
-        canvas.drawRoundRect(innerRect, (cornerRadius - 1f).coerceAtLeast(0f),
-            (cornerRadius - 1f).coerceAtLeast(0f), innerPaint)
+        canvas.save()
+        canvas.clipPath(roundRectPath())
+        canvas.drawPath(reflectionPath, reflectionPaint)
+        canvas.drawPath(lowerPath, lowerShadePaint)
+        canvas.restore()
+        canvas.drawRoundRect(boundsRect, cornerRadius, cornerRadius, borderPaint)
+        canvas.drawRoundRect(innerRect, (cornerRadius - 1.2f).coerceAtLeast(0f),
+            (cornerRadius - 1.2f).coerceAtLeast(0f), innerBorderPaint)
+    }
+
+    private fun roundRectPath() = Path().apply {
+        addRoundRect(boundsRect, cornerRadius, cornerRadius, Path.Direction.CW)
     }
 
     override fun setAlpha(alpha: Int) {
         fillPaint.alpha = alpha
-        sheenPaint.alpha = alpha
-        strokePaint.alpha = alpha
-        innerPaint.alpha = alpha
+        reflectionPaint.alpha = alpha
+        lowerShadePaint.alpha = alpha
+        borderPaint.alpha = alpha
+        innerBorderPaint.alpha = alpha
         invalidateSelf()
     }
 
     override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
         fillPaint.colorFilter = colorFilter
+        reflectionPaint.colorFilter = colorFilter
+        lowerShadePaint.colorFilter = colorFilter
         invalidateSelf()
     }
 
