@@ -2,6 +2,7 @@ package ru.bookvoice.app
 
 import android.app.*
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -10,7 +11,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Bundle
-import android.content.pm.PackageManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
@@ -31,6 +31,7 @@ class PlaybackService : Service() {
         const val ACTION_SEEK = "ru.bookvoice.app.SEEK"
         const val ACTION_SEEK_CHAR = "ru.bookvoice.app.SEEK_CHAR"
         const val ACTION_SKIP = "ru.bookvoice.app.SKIP"
+        const val ACTION_MODE_CHANGED = "ru.bookvoice.app.MODE_CHANGED"
         const val EXTRA_SEEK_INDEX = "seek_index"
         const val EXTRA_SEEK_CHAR = "seek_char"
         const val EXTRA_SKIP_SECONDS = "skip_seconds"
@@ -40,15 +41,19 @@ class PlaybackService : Service() {
         const val KEY_POSITION = "position"
         const val KEY_BOOK_ID = "current_book_id"
         const val KEY_SPEED = "speech_speed"
+        const val KEY_VOICE_MODE = "voice_mode"
+        const val VOICE_MODE_OFFLINE = "offline"
+        const val VOICE_MODE_ONLINE = "online"
         const val KEY_PLAYING = "playing"
         const val KEY_STOPPED = "stopped"
         // Kept for compatibility with the legacy settings screen code.
         const val KEY_TTS_ENGINE = "tts_engine_package"
         const val KEY_TTS_VOICE = "tts_voice_name"
+        const val RUVOICE_ENGINE_PACKAGE = "ru.kost.ruvoice"
+        const val EDGE_TTS_ENGINE_PACKAGE = "top.initsnow.edge_tts_android"
         private const val MODEL_ASSET_DIR = "tts-model"
         private const val MODEL_DIR_NAME = "tts-model"
         private const val CHUNK_LIMIT = 420
-        private const val RUVOICE_PACKAGE = "ru.kost.ruvoice"
     }
 
     private val worker = Executors.newSingleThreadExecutor()
@@ -59,15 +64,12 @@ class PlaybackService : Service() {
     private var ruVoiceTts: TextToSpeech? = null
     @Volatile private var ruVoiceReady = false
     @Volatile private var ruVoiceInitializing = false
-    @Volatile private var ruVoiceUnavailable = false
+    @Volatile private var ttsInitGeneration = 0
     private var engine: OfflineTts? = null
     private var initializing = false
     @Volatile private var serviceDestroyed = false
     private var chunks: List<String> = emptyList()
     private var chunkRanges: List<TextChunker.Chunk> = emptyList()
-    // Keep the service's book identity stable while it is shutting down.
-    // MainActivity may select another book before onDestroy() is called.
-    private var activeBookId: String = ""
     private var index = 0
     private var baseCharOffset = 0
     @Volatile private var chunkStartedAtMs = 0L
@@ -90,7 +92,6 @@ class PlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        activeBookId = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_BOOK_ID, "").orEmpty()
         startForeground(NOTIFICATION_ID, notification("Подготовка русского голоса"))
         when (intent?.action) {
             ACTION_PAUSE -> pause()
@@ -98,10 +99,42 @@ class PlaybackService : Service() {
             ACTION_SEEK -> seekTo(intent.getIntExtra(EXTRA_SEEK_INDEX, 0))
             ACTION_SEEK_CHAR -> seekToChar(intent.getIntExtra(EXTRA_SEEK_CHAR, 0))
             ACTION_SKIP -> skipBySeconds(intent.getIntExtra(EXTRA_SKIP_SECONDS, 0))
+            ACTION_MODE_CHANGED -> switchVoiceMode()
             ACTION_TOGGLE -> if (paused) startOrResume() else pause()
             ACTION_PLAY, null -> startOrResume()
         }
         return START_NOT_STICKY
+    }
+
+    private fun switchVoiceMode() {
+        val hasSession = chunks.isNotEmpty()
+        val wasPlaying = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getBoolean(KEY_PLAYING, false)
+        if (!hasSession) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+        playbackToken++
+        ttsInitGeneration++
+        paused = true
+        pendingPlay = false
+        runCatching { ruVoiceTts?.stop() }
+        runCatching { ruVoiceTts?.shutdown() }
+        ruVoiceTts = null
+        ruVoiceReady = false
+        ruVoiceInitializing = false
+        mark("VOICE_MODE_SWITCH", "resume=$wasPlaying")
+        if (wasPlaying) {
+            paused = false
+            pendingPlay = true
+            startOrResume()
+        } else {
+            paused = true
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, false).apply()
+            stopForeground(STOP_FOREGROUND_DETACH)
+            updateNotification("Пауза · режим голоса изменён")
+        }
     }
 
     private fun startOrResume() {
@@ -120,7 +153,6 @@ class PlaybackService : Service() {
             }
             val positionPrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
             val bookId = positionPrefs.getString(KEY_BOOK_ID, "").orEmpty()
-            activeBookId = bookId
             baseCharOffset = if (bookId.isNotBlank()) positionPrefs.getInt("position_chars_$bookId", 0) else 0
             baseCharOffset = baseCharOffset.coerceIn(0, text.length)
             chunks = splitForTts(text.substring(baseCharOffset), CHUNK_LIMIT)
@@ -135,6 +167,21 @@ class PlaybackService : Service() {
             val savedPosition = if (bookId.isNotBlank()) positionPrefs.getInt("position_$bookId", positionPrefs.getInt(KEY_POSITION, 0)) else positionPrefs.getInt(KEY_POSITION, 0)
             index = if (baseCharOffset > 0) 0 else if (savedPosition >= chunks.size) 0 else savedPosition.coerceIn(0, chunks.lastIndex)
             mark("BOOK_CHUNKED", "chars=${text.length} chunks=${chunks.size} offset=$baseCharOffset")
+        }
+
+        val voiceMode = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getString(KEY_VOICE_MODE, VOICE_MODE_OFFLINE) ?: VOICE_MODE_OFFLINE
+        val selectedTtsEngine = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getString(KEY_TTS_ENGINE, "").orEmpty()
+        if (voiceMode == VOICE_MODE_ONLINE) {
+            paused = false
+            if (ruVoiceReady) speakOnlineCurrent() else initializeOnlineTts()
+            return
+        }
+        if (selectedTtsEngine == RUVOICE_ENGINE_PACKAGE) {
+            paused = false
+            if (ruVoiceReady) speakOnlineCurrent() else initializeOfflineRuVoiceTts()
+            return
         }
 
         if (engine != null) {
@@ -205,71 +252,170 @@ class PlaybackService : Service() {
         }
     }
 
-    private fun isRuVoiceInstalled(): Boolean = runCatching {
+    /**
+     * Online mode uses the phone's installed Android TTS provider and explicitly
+     * selects a Russian voice that requires a network connection. No silent switch
+     * to Piper is made: the selected mode remains predictable for the reader.
+     */
+    private fun initializeOnlineTts() = initializeAndroidTts(requireNetwork = true)
+
+    private fun initializeOfflineRuVoiceTts() = initializeAndroidTts(requireNetwork = false)
+
+    private fun isRuVoiceInstalled(): Boolean = isTtsEngineInstalled(RUVOICE_ENGINE_PACKAGE)
+
+    private fun isEdgeTtsInstalled(): Boolean = isTtsEngineInstalled(EDGE_TTS_ENGINE_PACKAGE)
+
+    private fun isTtsEngineInstalled(packageName: String): Boolean = runCatching {
         packageManager.queryIntentServices(
             Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),
-            PackageManager.MATCH_DEFAULT_ONLY
-        ).any { it.serviceInfo?.packageName == RUVOICE_PACKAGE }
+            PackageManager.MATCH_ALL
+        ).any { it.serviceInfo?.packageName == packageName }
     }.getOrDefault(false)
 
-    private fun initializeRuVoice() {
-        if (ruVoiceInitializing || ruVoiceReady || ruVoiceUnavailable) return
+    private fun initializeAndroidTts(requireNetwork: Boolean) {
+        if (ruVoiceInitializing || ruVoiceReady) return
         ruVoiceInitializing = true
-        mark("RUVOICE_INIT", "engine=$RUVOICE_PACKAGE")
+        val initGeneration = ++ttsInitGeneration
+        mark(if (requireNetwork) "ONLINE_TTS_INIT" else "RUVOICE_OFFLINE_INIT")
         try {
-            ruVoiceTts = TextToSpeech(this, { status ->
-                ruVoiceInitializing = false
-                val tts = ruVoiceTts
-                if (status == TextToSpeech.SUCCESS && tts != null) {
-                    val languageStatus = runCatching { tts.setLanguage(java.util.Locale("ru", "RU")) }
-                        .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
-                    if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
-                        languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
-                        fallbackFromRuVoice("Russian language unavailable: $languageStatus")
-                    } else {
-                        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                            override fun onStart(utteranceId: String?) {
-                                if (utteranceId?.startsWith("$playbackToken:") == true) {
-                                    chunkStartedAtMs = System.currentTimeMillis()
-                                }
-                            }
-                            override fun onDone(utteranceId: String?) {
-                                val completedToken = utteranceId?.substringBefore(":")?.toIntOrNull() ?: return
-                                mainHandler.post {
-                                    if (completedToken == playbackToken && !paused && !serviceDestroyed) {
-                                        val completedText = chunks.getOrNull(index).orEmpty()
-                                        index++
-                                        savePlaybackPosition()
-                                        updateWidget()
-                                        if (index < chunks.size) {
-                                            val delay = pauseAfterChunkMs(completedText)
-                                            if (delay > 0L) mainHandler.postDelayed({
-                                                if (completedToken == playbackToken && !paused && !serviceDestroyed) speakRuVoiceCurrent()
-                                            }, delay) else speakRuVoiceCurrent()
-                                        } else stopPlayback()
-                                    }
-                                }
-                            }
-                            override fun onError(utteranceId: String?) {
-                                handleRuVoiceError(utteranceId, "TTS engine returned an error")
-                            }
-                            override fun onError(utteranceId: String?, errorCode: Int) {
-                                handleRuVoiceError(utteranceId, "TTS error code=$errorCode")
-                            }
-                        })
-                        ruVoiceReady = true
-                        mark("RUVOICE_READY", "languageStatus=$languageStatus")
-                        if (pendingPlay && !paused) speakRuVoiceCurrent()
-                    }
-                } else fallbackFromRuVoice("TTS initialization failed: $status")
-            }, RUVOICE_PACKAGE)
+            val savedEngine = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getString(KEY_TTS_ENGINE, "").orEmpty()
+            // RuVoice is offline-only. For online playback prefer the dedicated
+            // Edge Neural engine when installed; otherwise use the saved Android
+            // engine (or the system default). This keeps the two modes independent.
+            val edgeInstalled = requireNetwork && isEdgeTtsInstalled()
+            val selectedEngine = when {
+                requireNetwork && edgeInstalled ->
+                    EDGE_TTS_ENGINE_PACKAGE
+                requireNetwork && savedEngine == RUVOICE_ENGINE_PACKAGE -> ""
+                savedEngine.isNotBlank() -> savedEngine
+                !requireNetwork && isRuVoiceInstalled() -> RUVOICE_ENGINE_PACKAGE
+                else -> ""
+            }
+            if (requireNetwork && selectedEngine == EDGE_TTS_ENGINE_PACKAGE) {
+                mark("ONLINE_EDGE_ENGINE_SELECTED", "engine=$EDGE_TTS_ENGINE_PACKAGE")
+            } else if (requireNetwork && savedEngine == RUVOICE_ENGINE_PACKAGE) {
+                mark("ONLINE_ENGINE_FALLBACK", "Edge Neural TTS is not installed; using Android default TTS")
+            }
+            if (!requireNetwork && savedEngine.isBlank() && selectedEngine == RUVOICE_ENGINE_PACKAGE) {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString(KEY_TTS_ENGINE, RUVOICE_ENGINE_PACKAGE)
+                    .apply()
+                mark("RUVOICE_AUTO_SELECTED", "engine=$RUVOICE_ENGINE_PACKAGE")
+            }
+            lateinit var createdTts: TextToSpeech
+            val listener = TextToSpeech.OnInitListener { status ->
+                if (initGeneration == ttsInitGeneration && !serviceDestroyed &&
+                    ruVoiceTts === createdTts) {
+                    onOnlineTtsInitialized(status, selectedEngine, requireNetwork)
+                } else {
+                    runCatching { createdTts.stop(); createdTts.shutdown() }
+                }
+            }
+            createdTts = if (selectedEngine.isBlank()) TextToSpeech(this, listener)
+                else TextToSpeech(this, listener, selectedEngine)
+            ruVoiceTts = createdTts
         } catch (e: Throwable) {
             ruVoiceInitializing = false
-            fallbackFromRuVoice(e.localizedMessage ?: e.javaClass.simpleName)
+            showSpeechError("Не удалось запустить голосовой движок: ${e.localizedMessage ?: e.javaClass.simpleName}")
         }
     }
 
-    private fun speakRuVoiceCurrent() {
+    private fun onOnlineTtsInitialized(status: Int, selectedEngine: String, requireNetwork: Boolean) {
+                ruVoiceInitializing = false
+                val tts = ruVoiceTts
+                if (status != TextToSpeech.SUCCESS || tts == null) {
+                    showSpeechError(if (requireNetwork) "Не удалось запустить онлайн-движок озвучки Android." else "Не удалось запустить RuVoice TTS. Установи RuVoice и выбери его в настройках движка.")
+                    return
+                }
+                val languageStatus = runCatching { tts.setLanguage(java.util.Locale("ru", "RU")) }
+                    .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+                if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                    languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    showSpeechError(if (requireNetwork) "В онлайн-движке нет русского языка. Установи русский голос в настройках TTS телефона." else "В RuVoice не найден русский язык. Проверь установку RuVoice TTS.")
+                    return
+                }
+                val availableRussianVoices = tts.voices.orEmpty()
+                    .filter { it.locale.language.equals("ru", ignoreCase = true) }
+                val savedVoiceName = getSharedPreferences(PREFS, MODE_PRIVATE)
+                    .getString(KEY_TTS_VOICE, "").orEmpty()
+                val selectedVoice = availableRussianVoices.firstOrNull {
+                    it.name == savedVoiceName && it.isNetworkConnectionRequired == requireNetwork
+                } ?: availableRussianVoices
+                    .filter { it.isNetworkConnectionRequired == requireNetwork }
+                    .maxByOrNull { it.quality }
+                if (selectedVoice == null) {
+                    val modeLabel = if (requireNetwork) "сетевого" else "офлайн"
+                    mark("TTS_VOICE_NOT_FOUND", "engine=${selectedEngine} network=${requireNetwork} available=${availableRussianVoices.map { it.name }}")
+                    showSpeechError(
+                        if (requireNetwork) "В системном TTS нет русского сетевого голоса. Установи или загрузи русский онлайн-голос в настройках Android TTS, затем повтори проверку."
+                        else "В выбранном TTS-движке нет русского офлайн-голоса. Установи RuVoice TTS и выбери его в настройках движка."
+                    )
+                    return
+                }
+                val voiceResult = runCatching { tts.voice = selectedVoice }.isSuccess
+                if (!voiceResult) {
+                    showSpeechError("Не удалось выбрать голос: ${selectedVoice.name}")
+                    return
+                }
+                tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {
+                        if (utteranceId?.startsWith("$playbackToken:") == true) {
+                            chunkStartedAtMs = System.currentTimeMillis()
+                        }
+                    }
+                    override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+                        val callbackToken = utteranceId?.substringBefore(":")?.toIntOrNull() ?: return
+                        val callbackChunk = utteranceId.substringAfter(":", "").toIntOrNull() ?: return
+                        mainHandler.post {
+                            if (callbackToken == playbackToken && callbackChunk == index &&
+                                !paused && !serviceDestroyed) {
+                                val range = chunkRanges.getOrNull(callbackChunk) ?: return@post
+                                val absoluteStart = (range.start + start).coerceIn(range.start, range.end)
+                                val absoluteEnd = (range.start + end).coerceIn(absoluteStart, range.end)
+                                val bookId = getSharedPreferences(PREFS, MODE_PRIVATE)
+                                    .getString(KEY_BOOK_ID, "").orEmpty()
+                                if (bookId.isNotBlank()) {
+                                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                        .putInt("position_chars_$bookId", absoluteStart)
+                                        .apply()
+                                }
+                                chunkStartedAtMs = System.currentTimeMillis() -
+                                    ((start.toLong() * 1000L) / (15L * getSharedPreferences(PREFS, MODE_PRIVATE)
+                                        .getFloat(KEY_SPEED, 0.92f).coerceIn(0.65f, 1.35f)).toLong().coerceAtLeast(1L))
+                            }
+                        }
+                    }
+                    override fun onDone(utteranceId: String?) {
+                        val completedToken = utteranceId?.substringBefore(":")?.toIntOrNull() ?: return
+                        mainHandler.post {
+                            if (completedToken == playbackToken && !paused && !serviceDestroyed) {
+                                val completedText = chunks.getOrNull(index).orEmpty()
+                                index++
+                                savePlaybackPosition()
+                                updateWidget()
+                                if (index < chunks.size) {
+                                    val delay = pauseAfterChunkMs(completedText)
+                                    mainHandler.postDelayed({
+                                        if (completedToken == playbackToken && !paused && !serviceDestroyed) speakOnlineCurrent()
+                                    }, delay)
+                                } else stopPlayback()
+                            }
+                        }
+                    }
+                    override fun onError(utteranceId: String?) {
+                        handleRuVoiceError(utteranceId, "Ошибка онлайн-озвучки")
+                    }
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        handleRuVoiceError(utteranceId, "Ошибка онлайн-озвучки: $errorCode")
+                    }
+                })
+                ruVoiceReady = true
+                mark(if (requireNetwork) "ONLINE_TTS_READY" else "RUVOICE_OFFLINE_READY", "engine=${selectedEngine} voice=${selectedVoice.name}")
+                if (pendingPlay && !paused) speakOnlineCurrent()
+    }
+
+    private fun speakOnlineCurrent() {
         if (index !in chunks.indices) {
             stopPlayback()
             return
@@ -277,7 +423,10 @@ class PlaybackService : Service() {
         val tts = ruVoiceTts
         if (!ruVoiceReady || tts == null) {
             pendingPlay = true
-            initializeRuVoice()
+            paused = false
+            val offlineMode = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getString(KEY_VOICE_MODE, VOICE_MODE_OFFLINE) != VOICE_MODE_ONLINE
+            if (offlineMode) initializeOfflineRuVoiceTts() else initializeOnlineTts()
             return
         }
         val text = chunks[index]
@@ -290,8 +439,11 @@ class PlaybackService : Service() {
         chunkDurationMs = (text.length / (15.0 * rate) * 1000.0).toLong().coerceAtLeast(1000)
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_PLAYING, true).apply()
         updateWidget()
-        startForeground(NOTIFICATION_ID, notification("Читает RuVoice · Silero"))
-        mark("RUVOICE_SPEAK", "chunk=$index chars=0 rate=$rate")
+        val isOnlineMode = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getString(KEY_VOICE_MODE, VOICE_MODE_OFFLINE) == VOICE_MODE_ONLINE
+        val modeLabel = if (isOnlineMode) "Онлайн" else "RuVoice офлайн"
+        startForeground(NOTIFICATION_ID, notification("$modeLabel · ${tts.voice?.name ?: "TTS"}"))
+        mark(if (isOnlineMode) "ONLINE_TTS_SPEAK" else "RUVOICE_OFFLINE_SPEAK", "chunk=$index rate=$rate")
         tts.setSpeechRate(rate)
         val result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), "$token:$index")
         if (result == TextToSpeech.ERROR) handleRuVoiceError("$token:$index", "TTS speak() failed")
@@ -300,19 +452,10 @@ class PlaybackService : Service() {
     private fun handleRuVoiceError(utteranceId: String?, reason: String) {
         val failedToken = utteranceId?.substringBefore(":")?.toIntOrNull() ?: return
         mainHandler.post {
-            if (failedToken == playbackToken && !serviceDestroyed) fallbackFromRuVoice(reason)
-        }
-    }
-
-    private fun fallbackFromRuVoice(reason: String) {
-        ruVoiceUnavailable = true
-        ruVoiceReady = false
-        runCatching { ruVoiceTts?.stop(); ruVoiceTts?.shutdown() }
-        ruVoiceTts = null
-        mark("RUVOICE_FALLBACK", reason)
-        if (pendingPlay || !paused) {
-            pendingPlay = true
-            startOrResume()
+            if (failedToken == playbackToken && !serviceDestroyed) {
+                mark("ONLINE_TTS_ERROR", reason)
+                showSpeechError("$reason. Проверь интернет и настройки голосового движка.")
+            }
         }
     }
 
@@ -346,12 +489,13 @@ class PlaybackService : Service() {
     }
 
     private fun pauseAfterChunkMs(text: String): Long {
-        return when (text.trimEnd().lastOrNull()) {
-            '!', '?', '…' -> 480L
-            '.' -> 340L
-            ';', ':' -> 230L
-            ',' -> 140L
-            else -> 0L
+        return when (text.trimEnd().lastOrNull { it in charArrayOf('!', '?', '…', '.', ';', ':', ',', '،') }) {
+            '!', '?' -> 850L
+            '…' -> 1050L
+            '.' -> 620L
+            ';', ':' -> 430L
+            ',', '،' -> 280L
+            else -> 180L
         }
     }
 
@@ -488,12 +632,13 @@ class PlaybackService : Service() {
 
     private fun savePlaybackPosition() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        val bookId = activeBookId
-        if (bookId.isBlank()) return
+        val activeBookId = prefs.getString(KEY_BOOK_ID, "").orEmpty()
         prefs.edit().apply {
             putInt(KEY_POSITION, index)
-            putInt("position_$bookId", index)
-            putInt("position_chars_$bookId", absoluteCharPosition())
+            if (activeBookId.isNotBlank()) {
+                putInt("position_$activeBookId", index)
+                putInt("position_chars_$activeBookId", absoluteCharPosition())
+            }
         }.apply()
     }
 
