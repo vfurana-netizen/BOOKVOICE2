@@ -223,11 +223,7 @@ object BookImporter {
         } finally { file.delete() }
     }
 
-    private fun parseRtf(source: String): String {
-        val s = source.replace(Regex("\\\\'[0-9a-fA-F]{2}"), " ")
-        val noControls = s.replace(Regex("\\\\[a-zA-Z]+-?\\d* ?"), " ")
-        return noControls.replace("{", "").replace("}", "").replace("\\\\", "")
-    }
+    private fun parseRtf(source: String): String = RtfTextParser.parse(source)
 
     private fun htmlToText(source: String): String {
         val clean = source.replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ")
