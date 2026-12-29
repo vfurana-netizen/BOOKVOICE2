@@ -74,6 +74,8 @@ class PlaybackService : Service() {
     private var baseCharOffset = 0
     @Volatile private var chunkStartedAtMs = 0L
     @Volatile private var chunkDurationMs = 1L
+    @Volatile private var chunkAudioFrameCount = 0
+    @Volatile private var lastReportedCharPosition = -1
     private var paused = true
     private var pendingPlay = false
 
@@ -373,6 +375,7 @@ class PlaybackService : Service() {
                                 val range = chunkRanges.getOrNull(callbackChunk) ?: return@post
                                 val absoluteStart = (range.start + start).coerceIn(range.start, range.end)
                                 val absoluteEnd = (range.start + end).coerceIn(absoluteStart, range.end)
+                                lastReportedCharPosition = absoluteStart
                                 val bookId = getSharedPreferences(PREFS, MODE_PRIVATE)
                                     .getString(KEY_BOOK_ID, "").orEmpty()
                                 if (bookId.isNotBlank()) {
@@ -430,6 +433,7 @@ class PlaybackService : Service() {
             return
         }
         val text = chunks[index]
+        lastReportedCharPosition = chunkRanges.getOrNull(index)?.start ?: baseCharOffset
         val token = ++playbackToken
         paused = false
         pendingPlay = false
@@ -505,6 +509,8 @@ class PlaybackService : Service() {
             return
         }
         val text = chunks[index]
+        lastReportedCharPosition = chunkRanges.getOrNull(index)?.start ?: baseCharOffset
+        chunkAudioFrameCount = 0
         chunkDurationMs = (text.length / 15.0 * 1000.0).toLong().coerceAtLeast(1000)
         val token = ++playbackToken
         paused = false
@@ -560,6 +566,7 @@ class PlaybackService : Service() {
                 createdTrack.play()
                 chunkStartedAtMs = System.currentTimeMillis()
                 chunkDurationMs = (audio.samples.size.toDouble() / audio.sampleRate * 1000.0).toLong().coerceAtLeast(1000)
+                chunkAudioFrameCount = audio.samples.size
 
                 val pcm = ShortArray(audio.samples.size)
                 for (i in audio.samples.indices) {
@@ -642,6 +649,54 @@ class PlaybackService : Service() {
         }.apply()
     }
 
+
+    /**
+     * Capture the most reliable character position before stopping the active
+     * speech engine. Android TTS provides character ranges; Piper provides the
+     * AudioTrack playback head, mapped proportionally within the current chunk.
+     */
+    private fun currentPlaybackCharPosition(): Int {
+        val range = chunkRanges.getOrNull(index) ?: return absoluteCharPosition()
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val mode = prefs.getString(KEY_VOICE_MODE, VOICE_MODE_OFFLINE)
+        val usesAndroidTts = mode == VOICE_MODE_ONLINE ||
+            prefs.getString(KEY_TTS_ENGINE, "").orEmpty() == RUVOICE_ENGINE_PACKAGE
+        if (usesAndroidTts) {
+            val reported = lastReportedCharPosition
+            if (reported in range.start..range.end) return reported
+        }
+        val track = audioTrack
+        val totalFrames = chunkAudioFrameCount
+        if (!usesAndroidTts && track != null && totalFrames > 0) {
+            val playedFrames = track.playbackHeadPosition.toLong().coerceAtLeast(0L)
+                .coerceAtMost(totalFrames.toLong())
+            val fraction = playedFrames.toDouble() / totalFrames.toDouble()
+            return (range.start + (range.text.length * fraction).toInt()).coerceIn(range.start, range.end)
+        }
+        val elapsed = if (chunkStartedAtMs > 0L)
+            (System.currentTimeMillis() - chunkStartedAtMs).coerceAtLeast(0L) else 0L
+        val fraction = (elapsed.toDouble() / chunkDurationMs.coerceAtLeast(1L)).coerceIn(0.0, 1.0)
+        return (range.start + (range.text.length * fraction).toInt()).coerceIn(range.start, range.end)
+    }
+
+    private fun persistCurrentPlaybackPosition() {
+        val book = File(filesDir, "current_book.txt")
+        val fullText = runCatching { if (book.isFile) book.readText(Charsets.UTF_8) else null }.getOrNull()
+        if (fullText == null || chunks.isEmpty()) {
+            savePlaybackPosition()
+            return
+        }
+        val position = currentPlaybackCharPosition().coerceIn(0, fullText.length)
+        baseCharOffset = position
+        chunks = splitForTts(fullText.substring(position), CHUNK_LIMIT)
+        index = 0
+        chunkStartedAtMs = 0L
+        chunkAudioFrameCount = 0
+        lastReportedCharPosition = position
+        savePlaybackPosition()
+        mark("POSITION_SAVED", "char=$position")
+    }
+
     private fun skipBySeconds(seconds: Int) {
         if (seconds == 0) return
         val book = File(filesDir, "current_book.txt")
@@ -658,11 +713,7 @@ class PlaybackService : Service() {
         if (chunks.isEmpty()) return
         val wasPlaying = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_PLAYING, false)
         val currentChunk = chunks.getOrNull(index).orEmpty()
-        val elapsedMs = if (chunkStartedAtMs > 0L) (System.currentTimeMillis() - chunkStartedAtMs).coerceAtLeast(0) else 0L
-        val fraction = (elapsedMs.toDouble() / chunkDurationMs.coerceAtLeast(1)).coerceIn(0.0, 1.0)
-        val withinChunk = (currentChunk.length * fraction).toInt()
-        val currentChunkStart = chunkRanges.getOrNull(index)?.start ?: baseCharOffset
-        val currentAbsolute = (currentChunkStart + withinChunk).coerceIn(0, fullText.length)
+        val currentAbsolute = currentPlaybackCharPosition().coerceIn(0, fullText.length)
         val rate = getSharedPreferences(PREFS, MODE_PRIVATE)
             .getFloat(KEY_SPEED, 0.92f).coerceIn(0.65f, 1.35f)
         val charsPerSecond = 15.0 * rate
@@ -701,6 +752,7 @@ class PlaybackService : Service() {
 
     private fun pause() {
         mark("PAUSE")
+        persistCurrentPlaybackPosition()
         paused = true
         pendingPlay = false
         playbackToken++
@@ -733,6 +785,8 @@ class PlaybackService : Service() {
         chunks = splitForTts(fullText.substring(baseCharOffset), CHUNK_LIMIT)
         index = 0
         chunkStartedAtMs = 0L
+        chunkAudioFrameCount = 0
+        lastReportedCharPosition = baseCharOffset
         savePlaybackPosition()
         if (shouldResume && chunks.isNotEmpty()) {
             paused = false
