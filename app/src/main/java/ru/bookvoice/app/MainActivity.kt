@@ -736,9 +736,8 @@ class MainActivity : Activity() {
             }
             stopService(Intent(this, PlaybackService::class.java))
             openFileOutput("current_book.txt", MODE_PRIVATE).use { it.write(text.toByteArray(Charsets.UTF_8)) }
-            // PlaybackService stores its legacy position as 420-character TTS chunks,
-            // while the reader displays 700-character pages. Never compare those
-            // unrelated indexes: the per-book character offset is the source of truth.
+            // Playback and reader both use 420-character chunks. The per-book
+            // absolute character offset remains the source of truth when available.
             val savedPosition = prefs.getInt("position_" + book.id, 0).coerceAtLeast(0)
             val savedCharPosition = prefs.getInt("position_chars_" + book.id, 0).coerceIn(0, text.length)
             prefs.edit()
@@ -756,7 +755,7 @@ class MainActivity : Activity() {
             mainScroll.post { mainScroll.scrollTo(0, 0) }
             BookWidget.refresh(this)
             statusView.text = "Выбрана книга «" + book.title + "» • " + text.length + " символов"
-            toast(if (savedPosition > 0) "Продолжение с сохранённого места" else "Книга готова к чтению")
+            toast(if (savedCharPosition > 0 || savedPosition > 0) "Продолжение с сохранённого места" else "Книга готова к чтению")
         } catch (e: Exception) { toast("Не удалось открыть книгу: " + e.localizedMessage) }
     }
 
