@@ -663,7 +663,10 @@ class PlaybackService : Service() {
         val withinChunk = (currentChunk.length * fraction).toInt()
         val currentChunkStart = chunkRanges.getOrNull(index)?.start ?: baseCharOffset
         val currentAbsolute = (currentChunkStart + withinChunk).coerceIn(0, fullText.length)
-        val target = (currentAbsolute + seconds * 15).coerceIn(0, fullText.length)
+        val rate = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getFloat(KEY_SPEED, 0.92f).coerceIn(0.65f, 1.35f)
+        val charsPerSecond = 15.0 * rate
+        val target = (currentAbsolute + (seconds * charsPerSecond).toInt()).coerceIn(0, fullText.length)
         playbackToken++
         audioTrack?.let { runCatching { it.pause(); it.flush(); it.release() } }
         audioTrack = null
