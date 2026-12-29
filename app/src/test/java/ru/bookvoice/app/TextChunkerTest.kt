@@ -41,6 +41,20 @@ class TextChunkerTest {
         assertEquals(17 + source.length, chunks.single().end)
     }
 
+
+    @Test
+    fun neverSplitsUnicodeSurrogatePairs() {
+        val source = "1234😀5678🚀90"
+        val chunks = TextChunker.split(source, limit = 5)
+
+        assertTrue(chunks.isNotEmpty())
+        chunks.forEach { chunk ->
+            assertFalse(chunk.text.first().isLowSurrogate())
+            assertFalse(chunk.text.last().isHighSurrogate())
+        }
+        assertEquals(source, chunks.joinToString(separator = "") { it.text })
+    }
+
     @Test
     fun blankTextProducesNoChunks() {
         assertTrue(TextChunker.split(" \n  ", limit = 20).isEmpty())
