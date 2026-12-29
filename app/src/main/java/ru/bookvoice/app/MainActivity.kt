@@ -748,6 +748,7 @@ class MainActivity : Activity() {
                 .putBoolean(PlaybackService.KEY_STOPPED, false)
                 .apply()
             currentView.text = book.title
+            refreshBookPreview()
             // Selecting a book must return to the player; hiding the library alone
             // leaves both root screens hidden and produces a blank window.
             libraryScroll.visibility = android.view.View.GONE
