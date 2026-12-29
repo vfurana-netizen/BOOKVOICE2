@@ -22,7 +22,7 @@ internal object TextChunker {
 
         while (cursor < sourceEnd) {
             val remainingLength = sourceEnd - cursor
-            val rawEnd = if (remainingLength <= limit) {
+            var rawEnd = if (remainingLength <= limit) {
                 sourceEnd
             } else {
                 val searchEnd = (cursor + limit).coerceAtMost(sourceEnd - 1)
@@ -46,6 +46,14 @@ internal object TextChunker {
                     if (space >= cursor + limit / 2) space else cursor + limit
                 }
             }.coerceIn(cursor + 1, sourceEnd)
+
+            // Never split a UTF-16 surrogate pair across speech chunks.
+            if (rawEnd < sourceEnd && rawEnd > cursor &&
+                Character.isHighSurrogate(source[rawEnd - 1]) &&
+                Character.isLowSurrogate(source[rawEnd])) {
+                rawEnd = if (rawEnd - 1 > cursor) rawEnd - 1
+                else (rawEnd + 1).coerceAtMost(sourceEnd)
+            }
 
             var chunkStart = cursor
             var chunkEnd = rawEnd
