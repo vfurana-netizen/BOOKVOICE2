@@ -659,7 +659,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
                     background = rounded(coverColor(index), dp(11))
                     clipToOutline = true
-                }, LinearLayout.LayoutParams(-1, dp(142)))
+                }, LinearLayout.LayoutParams(-1, dp(130)))
             } else {
                 card.addView(TextView(this).apply {
                     text = monogram(book.title); textSize = 34f; gravity = Gravity.CENTER
@@ -669,7 +669,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
                         intArrayOf(coverColor(index), 0xFF172B3A.toInt())
                     ).apply { cornerRadius = dp(11).toFloat() }
-                }, LinearLayout.LayoutParams(-1, dp(142)))
+                }, LinearLayout.LayoutParams(-1, dp(130)))
             }
             card.addView(TextView(this).apply {
                 text = book.title; textSize = 14f; maxLines = 2
