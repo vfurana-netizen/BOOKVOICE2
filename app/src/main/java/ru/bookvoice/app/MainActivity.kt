@@ -522,27 +522,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(4))
         }
-        panel.addView(TextView(this).apply {
-            text = "РЕЖИМ ОЗВУЧКИ"
-            textSize = 11f
-            letterSpacing = 0.12f
-            setTextColor(0xFFE2C18A.toInt())
-        })
-
         val modeGroup = android.widget.RadioGroup(this).apply {
             orientation = android.widget.RadioGroup.VERTICAL
-            setPadding(0, dp(8), 0, dp(8))
+            setPadding(0, dp(4), 0, dp(8))
         }
         val offlineChoice = android.widget.RadioButton(this).apply {
             id = android.view.View.generateViewId()
-            text = "Офлайн · RuVoice (установленный движок)"
+            text = "Офлайн · встроенный русский голос"
             textSize = 15f
             setTextColor(0xFFE7EDF5.toInt())
             isChecked = savedMode != PlaybackService.VOICE_MODE_ONLINE
         }
         val onlineChoice = android.widget.RadioButton(this).apply {
             id = android.view.View.generateViewId()
-            text = "Онлайн · Edge Neural TTS"
+            text = "Онлайн · сетевой нейроголос"
             textSize = 15f
             setTextColor(0xFFE7EDF5.toInt())
             isChecked = savedMode == PlaybackService.VOICE_MODE_ONLINE
@@ -550,17 +543,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         modeGroup.addView(offlineChoice)
         modeGroup.addView(onlineChoice)
         panel.addView(modeGroup)
-
         panel.addView(TextView(this).apply {
-            text = "Офлайн: RuVoice TTS или встроенный Piper. Онлайн: Edge Neural TTS с естественными русскими голосами Дмитрий и Светлана. Для Edge потребуется установить отдельный системный TTS-движок; после установки BOOKVOICE выберет его автоматически. Если Edge не установлен, будет использован доступный сетевой голос Android."
+            text = "Офлайн работает без интернета. Онлайн использует доступный сетевой TTS-голос Android; Edge Neural TTS поддерживается, если установлен на телефоне."
             textSize = 12f
             setLineSpacing(dp(3).toFloat(), 1.0f)
             setTextColor(0xFFAAB6C5.toInt())
-        }, margin(bottom = 12))
+        }, margin(bottom = 14))
 
         val value = TextView(this).apply {
             text = "Скорость: " + String.format(Locale.getDefault(), "%.2f×", savedSpeed)
-            textSize = 16f
+            textSize = 15f
             setTextColor(0xFFE7EDF5.toInt())
         }
         panel.addView(value)
@@ -570,33 +562,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onStartTrackingTouch(bar: SeekBar?) {}
                 override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    val rate = 0.65f + progress / 100f
-                    value.text = "Скорость: " + String.format(Locale.getDefault(), "%.2f×", rate)
+                    value.text = "Скорость: " + String.format(Locale.getDefault(), "%.2f×", 0.65f + progress / 100f)
                 }
                 override fun onStopTrackingTouch(bar: SeekBar?) {}
             })
         }
         panel.addView(speed)
-        panel.addView(playerButton("Настроить голоса Android  ›") {
-            val settingsIntent = Intent("com.android.settings.TTS_SETTINGS")
-            try {
-                startActivity(settingsIntent)
-            } catch (_: Exception) {
-                try { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
-                catch (_: Exception) { toast("Настройки TTS недоступны на этом устройстве") }
-            }
-        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
-        panel.addView(playerButton("Выбрать движок озвучки  ›") {
-            showEnginePicker()
-        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
-        panel.addView(playerButton("Выбрать русский голос  ›") {
-            showVoicePicker()
-        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
-        panel.addView(playerButton("Проверить выбранный голос  ▶") {
-            startVoiceTest()
-        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
         AlertDialog.Builder(this)
-            .setTitle("Настройки голоса")
+            .setTitle("Озвучка")
             .setView(panel)
             .setPositiveButton("Сохранить") { _, _ ->
                 val mode = if (onlineChoice.isChecked) PlaybackService.VOICE_MODE_ONLINE
@@ -615,11 +588,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     runCatching {
                         if (Build.VERSION.SDK_INT >= 26) startForegroundService(switchIntent)
                         else startService(switchIntent)
-                    }.onFailure { toast("Не удалось переключить голосовой движок: ${it.localizedMessage}") }
+                    }.onFailure { toast("Не удалось переключить режим: ${it.localizedMessage}") }
                 }
                 toast(if (mode == PlaybackService.VOICE_MODE_ONLINE)
-                    "Выбран онлайн-режим. При установленном Edge Neural TTS он будет выбран автоматически."
-                else "Выбран офлайн-режим. Для RuVoice выбери движок RuVoice TTS.")
+                    "Выбран онлайн-режим."
+                else "Выбран офлайн-режим.")
             }
             .setNegativeButton("Отмена", null)
             .show()
