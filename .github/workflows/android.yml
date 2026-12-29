@@ -119,7 +119,17 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x ./gradlew
-          ./gradlew assembleDebug --stacktrace
+          for attempt in 1 2 3; do
+            if ./gradlew assembleDebug --stacktrace; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Edge TTS build failed after 3 attempts"
+              exit 1
+            fi
+            echo "Gradle dependency request failed; retrying in $((attempt * 30)) seconds..."
+            sleep $((attempt * 30))
+          done
           EDGE_APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*arm64-v8a*debug*.apk' -print -quit)"
           if [ -z "$EDGE_APK" ]; then
             echo "ARM64 Edge TTS APK was not produced"
@@ -162,25 +172,61 @@ jobs:
           test -s app/src/main/assets/tts-model/tokens.txt
           test -d app/src/main/assets/tts-model/espeak-ng-data
 
-      - name: Run unit tests and Android lint
-        uses: gradle/gradle-build-action@v3
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-          arguments: testDebugUnitTest lintDebug --stacktrace
+
+      - name: Run unit tests and Android lint
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          for attempt in 1 2 3; do
+            if ./gradlew testDebugUnitTest lintDebug --stacktrace; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Unit tests and lint failed after 3 attempts"
+              exit 1
+            fi
+            echo "Gradle dependency request failed; retrying in $((attempt * 30)) seconds..."
+            sleep $((attempt * 30))
+          done
 
       - name: Build debug APK
         if: inputs.build_variant == 'debug' || github.event_name == 'push' || github.event_name == 'pull_request'
-        uses: gradle/gradle-build-action@v3
-        with:
-          gradle-version: "8.9"
-          arguments: assembleDebug --stacktrace
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if ./gradlew assembleDebug --stacktrace; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Debug APK build failed after 3 attempts"
+              exit 1
+            fi
+            echo "Gradle dependency request failed; retrying in $((attempt * 30)) seconds..."
+            sleep $((attempt * 30))
+          done
 
       - name: Build signed release APK
         if: inputs.build_variant == 'release'
-        uses: gradle/gradle-build-action@v3
-        with:
-          gradle-version: "8.9"
-          arguments: assembleRelease --stacktrace
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if ./gradlew assembleRelease --stacktrace; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Signed release APK build failed after 3 attempts"
+              exit 1
+            fi
+            echo "Gradle dependency request failed; retrying in $((attempt * 30)) seconds..."
+            sleep $((attempt * 30))
+          done
 
       - name: Upload debug APK
         if: inputs.build_variant == 'debug' || github.event_name == 'push' || github.event_name == 'pull_request'
