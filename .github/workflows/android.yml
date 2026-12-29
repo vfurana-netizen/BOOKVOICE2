@@ -22,6 +22,10 @@ on:
           - release
         default: debug
 
+concurrency:
+  group: bookvoice-android-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -37,6 +41,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
       - name: Prepare persistent release signing key
         if: inputs.build_variant == 'release'
@@ -61,74 +70,6 @@ jobs:
           echo "BOOKVOICE_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
           echo "BOOKVOICE_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
 
-      - name: Set up Edge TTS build toolchain
-        uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 cmake;3.22.1'
-
-      - name: Install Android NDK for Edge TTS
-        shell: bash
-        run: |
-          set -euo pipefail
-          SDKMANAGER="$(command -v sdkmanager || true)"
-          if [ -z "$SDKMANAGER" ]; then
-            SDKMANAGER="$(find "${ANDROID_SDK_ROOT}/cmdline-tools" -type f -name sdkmanager -print -quit)"
-          fi
-          test -x "$SDKMANAGER"
-          set +o pipefail
-          yes | "$SDKMANAGER" --licenses >/dev/null
-          set -o pipefail
-          "$SDKMANAGER" --install "ndk;28.2.13676358"
-          test -x "${ANDROID_SDK_ROOT}/ndk/28.2.13676358/ndk-build"
-
-      - name: Set up Rust for Edge TTS
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
-
-      - name: Install cargo-ndk
-        run: cargo install cargo-ndk --locked
-
-      - name: Checkout Edge Neural TTS engine
-        uses: actions/checkout@v4
-        with:
-          repository: Initsnow/edge-tts-android
-          ref: 492c86488abf0f35c432ede490b908310d473fe8
-          path: edge-tts-android
-
-      - name: Limit Edge engine build to phone ARM64
-        working-directory: edge-tts-android
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          path = Path("app/build.gradle.kts")
-          text = path.read_text()
-          text = text.replace('    "armeabi-v7a" to "armv7-linux-androideabi",\n    "x86_64" to "x86_64-linux-android",\n', '')
-          text = text.replace('include(*rustTargets.keys.toTypedArray())', 'include("arm64-v8a")')
-          path.write_text(text)
-          PY
-
-      - name: Build Edge Neural TTS companion APK
-        working-directory: edge-tts-android
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/28.2.13676358
-          ANDROID_NDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}/ndk/28.2.13676358
-          ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}
-        run: |
-          set -euo pipefail
-          chmod +x ./gradlew
-          ./gradlew assembleDebug --stacktrace
-          EDGE_APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*arm64-v8a*debug*.apk' -print -quit)"
-          if [ -z "$EDGE_APK" ]; then
-            echo "ARM64 Edge TTS APK was not produced"
-            find app/build/outputs/apk -type f -name '*.apk' -print
-            exit 1
-          fi
-          mkdir -p "$GITHUB_WORKSPACE/dist/BOOKVOICE"
-          cp "$EDGE_APK" "$GITHUB_WORKSPACE/dist/BOOKVOICE/Edge-TTS-ARM64.apk"
-
       - name: Download sherpa-onnx Android native libraries and source
         shell: bash
         run: |
@@ -144,7 +85,16 @@ jobs:
           done < <(find /tmp/sherpa-native -type f -path '*/arm64-v8a/*.so' -print0)
           test -s /tmp/sherpa-onnx/android/SherpaOnnxAar/sherpa_onnx/src/main/jniLibs/arm64-v8a/libsherpa-onnx-jni.so
           cd /tmp/sherpa-onnx/android/SherpaOnnxAar
-          ./gradlew :sherpa_onnx:assembleRelease --stacktrace
+          built=0
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon :sherpa_onnx:assembleRelease --stacktrace; then
+              built=1
+              break
+            fi
+            echo "Sherpa AAR build attempt $attempt failed; retrying after a short delay."
+            sleep 20
+          done
+          test "$built" -eq 1
           mkdir -p "$GITHUB_WORKSPACE/app/libs"
           cp sherpa_onnx/build/outputs/aar/sherpa_onnx-release.aar "$GITHUB_WORKSPACE/app/libs/sherpa_onnx-release.aar"
 
@@ -197,18 +147,14 @@ jobs:
           set -euo pipefail
           mkdir -p dist/BOOKVOICE
           cp app/build/outputs/apk/debug/app-debug.apk dist/BOOKVOICE/BOOKVOICE.apk
-          test -s dist/BOOKVOICE/Edge-TTS-ARM64.apk
           cat > dist/BOOKVOICE/INSTALL.txt <<'EOF'
           BOOKVOICE Android bundle
           
-          1. Install BOOKVOICE.apk.
-          2. Install Edge-TTS-ARM64.apk.
-          3. Open Edge TTS Engine, refresh the voice list, and save a Russian voice.
-          4. In Android text-to-speech settings, select Edge TTS Engine.
-          5. In BOOKVOICE, choose Online mode and select Dmitry or Svetlana in voice settings.
-          
-          Offline mode remains available through the installed offline engine or the built-in Piper voice.
-          Edge Neural TTS requires an internet connection and uses Microsoft's Edge Read Aloud service.
+          Install only BOOKVOICE.apk.
+
+          Offline mode uses the built-in Russian Piper male voice (Ruslan).
+          Online mode uses a male Russian network voice exposed by the phone's Android TTS provider.
+          If the phone does not provide one, BOOKVOICE reports that clearly and offline mode remains available.
           EOF
           (cd dist && zip -qr BOOKVOICE-Android-bundle.zip BOOKVOICE)
 

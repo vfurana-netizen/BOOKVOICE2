@@ -93,215 +93,137 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF101A2B.toInt(), 0xFF080D17.toInt(), 0xFF111827.toInt())
+                intArrayOf(0xFF101A2B.toInt(), 0xFF080D17.toInt())
             )
         }
+        mainScroll = ScrollView(this).apply { isFillViewport = true }
         val mainContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(20))
+            setPadding(dp(18), dp(18), dp(18), dp(24))
         }
-        mainScroll = ScrollView(this).apply {
-            isFillViewport = true
-            addView(mainContent)
-        }
+        mainScroll.addView(mainContent)
 
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(4), dp(4), dp(12))
-        }
-        header.addView(playerButton("☰") { libraryScroll.visibility = android.view.View.VISIBLE; mainScroll.visibility = android.view.View.GONE },
-            LinearLayout.LayoutParams(dp(48), dp(46)))
-        header.addView(TextView(this).apply {
-            text = "◈  BOOKVOICE"
-            textSize = 23f
-            letterSpacing = 0.04f
+        mainContent.addView(TextView(this).apply {
+            text = "BOOKVOICE"
+            textSize = 25f
+            letterSpacing = 0.05f
             typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL)
             setTextColor(0xFFF2F5FA.toInt())
             gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(0, dp(50), 1f))
-        header.addView(playerButton("⚙") { showVoiceSettings() }, LinearLayout.LayoutParams(dp(48), dp(46)))
-        mainContent.addView(header)
+        }, LinearLayout.LayoutParams(-1, dp(58)))
 
-        mainContent.addView(playerButton("＋   Добавить книгу", true) { chooseBooks() },
-            LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(12) })
-
-        val player = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = GlassSurfaceDrawable(0xFF18283B.toInt(), dp(26).toFloat(), 0x887FA6CC.toInt())
-            elevation = dp(2).toFloat()
-        }
-        player.addView(TextView(this).apply {
-            text = "СЕЙЧАС ЧИТАЕМ"
-            textSize = 10f; letterSpacing = 0.18f
-            setTextColor(0xFF9AA9BA.toInt())
-        })
         currentView = TextView(this).apply {
-            text = "Выберите книгу из библиотеки"
-            textSize = 23f; maxLines = 2
+            text = "Выберите книгу"
+            textSize = 22f
+            maxLines = 2
             typeface = android.graphics.Typeface.create("sans-serif-bold", android.graphics.Typeface.NORMAL)
             setTextColor(0xFFF2F5FA.toInt())
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(12), dp(4), dp(12))
         }
-        player.addView(currentView, margin(top = 7, bottom = 4))
-        player.addView(TextView(this).apply {
-            text = "ТЕКСТ И ВОСПРОИЗВЕДЕНИЕ  ·  BOOKVOICE"
-            textSize = 10f; letterSpacing = 0.12f
-            setTextColor(0xFF9AA9BA.toInt())
-        }, margin(bottom = 10))
+        mainContent.addView(currentView)
 
-        val textPreview = android.widget.FrameLayout(this).apply {
-            background = rounded(0xFF0D1521.toInt(), dp(18), 0xFF2A3748.toInt())
-            clipToOutline = true
-            addView(LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(18), dp(14), dp(18), dp(14))
-                bookPreviewLabelView = TextView(this@MainActivity).apply {
-                    text = "ВЫБЕРИТЕ КНИГУ"
-                    textSize = 10f
-                    letterSpacing = 0.16f
-                    setTextColor(0xFF9AA9BA.toInt())
-                }
-                addView(bookPreviewLabelView)
-                bookPreviewView = TextView(this@MainActivity).apply {
-                    text = "Добавьте книгу, чтобы читать и слушать её прямо здесь."
-                    textSize = 16f
-                    setLineSpacing(dp(5).toFloat(), 1.05f)
-                    setTextColor(0xFFE7EDF5.toInt())
-                    maxLines = 8
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                }
-                addView(bookPreviewView, LinearLayout.LayoutParams(-1, 0, 1f).apply {
-                    topMargin = dp(10)
-                })
-            }, android.widget.FrameLayout.LayoutParams(-1, -1))
-        }
-        player.addView(textPreview, LinearLayout.LayoutParams(-1, dp(224)).apply {
-            bottomMargin = dp(14)
-        })
-
-        val seekPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        seekBar = SeekBar(this).apply {
-            max = 1000
-            progressTintList = android.content.res.ColorStateList.valueOf(0xFF087CFA.toInt())
-            thumbTintList = android.content.res.ColorStateList.valueOf(0xFF087CFA.toInt())
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onStartTrackingTouch(bar: SeekBar?) { userSeeking = true }
-                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) { }
-                override fun onStopTrackingTouch(bar: SeekBar?) {
-                    userSeeking = false
-                    val totalPages = getCurrentChunkCount()
-                    if (totalPages > 0) {
-                        val targetPage = ((bar?.progress ?: 0) * totalPages / 1000).coerceIn(0, totalPages - 1)
-                        val fullText = java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8)
-                        val pages = splitTextForDisplay(fullText, 420)
-                        val targetChar = pageStartChar(fullText, pages, targetPage)
-                        val intent = Intent(this@MainActivity, PlaybackService::class.java)
-                            .setAction(PlaybackService.ACTION_SEEK_CHAR)
-                            .putExtra(PlaybackService.EXTRA_SEEK_CHAR, targetChar)
-                        try { if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent) }
-                        catch (_: Exception) { toast("Не удалось перейти к странице") }
-                    }
-                }
-            })
-        }
-        seekPanel.addView(seekBar)
-        val timeRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        elapsedView = TextView(this).apply { text = "00:00"; textSize = 12f; setTextColor(0xFFAAB6C5.toInt()) }
-        remainingView = TextView(this).apply { text = "Осталось --:-- · Всего --:--"; textSize = 11f; setTextColor(0xFF9AA9BA.toInt()); gravity = Gravity.END }
-        timeRow.addView(elapsedView)
-        timeRow.addView(remainingView, LinearLayout.LayoutParams(0, -2, 1f))
-        seekPanel.addView(timeRow)
-        player.addView(seekPanel, margin(bottom = 12))
-
-        val skipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        skipRow.addView(playerButton("↶  10 сек") { skipPlayback(-10) }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        skipRow.addView(playerButton("10 сек  ↷") { skipPlayback(10) }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(8) })
-        player.addView(skipRow, margin(bottom = 12))
-
-        player.addView(playerButton("▶   ВОСПРОИЗВЕСТИ", true) { control(PlaybackService.ACTION_PLAY) },
-            LinearLayout.LayoutParams(-1, dp(62)).apply { bottomMargin = dp(8) })
-        val secondary = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        secondary.addView(playerButton("Ⅱ  Пауза") { control(PlaybackService.ACTION_PAUSE) }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        secondary.addView(playerButton("■  Стоп") { control(PlaybackService.ACTION_STOP) }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(8) })
-        player.addView(secondary)
-        mainContent.addView(player)
-
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(12), 0, dp(12))
-        }
-        actions.addView(playerButton("▤  Библиотека") {
-            libraryScroll.visibility = android.view.View.VISIBLE
-            mainScroll.visibility = android.view.View.GONE
-        }, LinearLayout.LayoutParams(0, dp(54), 1f))
-        actions.addView(playerButton("Aa  Читать") { showReadingPage() },
-            LinearLayout.LayoutParams(0, dp(54), 1f).apply { leftMargin = dp(8) })
-        mainContent.addView(actions)
-
-        val voicePanel = LinearLayout(this).apply {
+        val readerCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(13), dp(14), dp(13))
+            setPadding(dp(18), dp(18), dp(18), dp(18))
             background = GlassSurfaceDrawable(0xFF18283B.toInt(), dp(22).toFloat(), 0x887FA6CC.toInt())
         }
-        voicePanel.addView(TextView(this).apply {
-            text = "ГОЛОС И ДВИЖОК"
-            textSize = 10f; letterSpacing = 0.14f; setTextColor(0xFF9AA9BA.toInt())
+        bookPreviewLabelView = TextView(this).apply {
+            text = "ТЕКСТ КНИГИ"
+            textSize = 10f
+            letterSpacing = 0.16f
+            setTextColor(0xFF9AA9BA.toInt())
+        }
+        readerCard.addView(bookPreviewLabelView)
+        bookPreviewView = TextView(this).apply {
+            text = "Добавь книгу в библиотеку и выбери её."
+            textSize = 17f
+            setLineSpacing(dp(5).toFloat(), 1.05f)
+            setTextColor(0xFFE7EDF5.toInt())
+            maxLines = 14
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        readerCard.addView(bookPreviewView, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(12)
         })
-        voicePanel.addView(playerButton("Выбор онлайн / офлайн голоса и скорость  ›") { showVoiceSettings() },
-            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(7) })
-        voicePanel.addView(TextView(this).apply {
-            text = "RuVoice офлайн · сетевой TTS онлайн"
-            textSize = 12f; setTextColor(0xFF9AA9BA.toInt())
-        }, margin(top = 5))
-        mainContent.addView(voicePanel)
+        readerCard.isClickable = true
+        readerCard.isFocusable = true
+        readerCard.setOnClickListener { showReadingPage() }
+        mainContent.addView(readerCard, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(8)
+            bottomMargin = dp(18)
+        })
+
+        val modeTitle = TextView(this).apply {
+            text = "РЕЖИМ ОЗВУЧКИ"
+            textSize = 10f
+            letterSpacing = 0.15f
+            setTextColor(0xFF9AA9BA.toInt())
+        }
+        mainContent.addView(modeTitle)
+        val modeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        modeRow.addView(playerButton("ОФЛАЙН") { setVoiceMode(PlaybackService.VOICE_MODE_OFFLINE) },
+            LinearLayout.LayoutParams(0, dp(48), 1f))
+        modeRow.addView(playerButton("ОНЛАЙН") { setVoiceMode(PlaybackService.VOICE_MODE_ONLINE) },
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(8) })
+        mainContent.addView(modeRow, margin(top = 8, bottom = 14))
+
+        mainContent.addView(playerButton("▶  ВОСПРОИЗВЕСТИ / ПАУЗА", true) { togglePlayback() },
+            LinearLayout.LayoutParams(-1, dp(62)).apply { bottomMargin = dp(10) })
+        mainContent.addView(playerButton("МОЯ БИБЛИОТЕКА") { showLibrary() },
+            LinearLayout.LayoutParams(-1, dp(52)))
+
         statusView = TextView(this).apply {
-            text = "Готово к чтению"
-            textSize = 11f; setTextColor(0xFF8292A6.toInt())
-            setPadding(dp(4), dp(10), dp(4), dp(4))
+            text = "Офлайн · мужской голос · скорость 1×"
+            textSize = 11f
+            setTextColor(0xFF9AA9BA.toInt())
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(12), dp(4), dp(4))
         }
         mainContent.addView(statusView)
         root.addView(mainScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
+        // Kept as non-visible progress state for page-position persistence.
+        seekBar = SeekBar(this).apply { max = 1000 }
+        elapsedView = TextView(this)
+        remainingView = TextView(this)
+
         page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(28))
+            setPadding(dp(18), dp(14), dp(18), dp(24))
             setBackgroundColor(0xFF0B111B.toInt())
         }
-        libraryScroll = ScrollView(this).apply { isFillViewport = true; addView(page); visibility = android.view.View.GONE }
-        val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        heading.addView(TextView(this).apply {
-            text = "Моя библиотека"; textSize = 24f
+        libraryScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(page)
+            visibility = android.view.View.GONE
+        }
+        page.addView(TextView(this).apply {
+            text = "МОЯ БИБЛИОТЕКА"
+            textSize = 23f
             typeface = android.graphics.Typeface.create("sans-serif-bold", android.graphics.Typeface.NORMAL)
             setTextColor(0xFFF2F5FA.toInt())
-        }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        countView = TextView(this).apply { textSize = 12f; setTextColor(0xFF9AA9BA.toInt()) }
-        heading.addView(countView)
-        page.addView(heading)
-        page.addView(playerButton("←  На главную") {
-            libraryScroll.visibility = android.view.View.GONE
-            mainScroll.visibility = android.view.View.VISIBLE
-        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
-        page.addView(playerButton("＋   Добавить книги") { chooseBooks() },
-            LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(10) })
-        page.addView(playerButton("↗  Создать резервную копию") { createLibraryBackup() },
-            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-        page.addView(playerButton("↙  Восстановить резервную копию") { restoreLibraryBackup() },
-            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
-        libraryInfoView = TextView(this).apply {
-            text = "FB2 · EPUB · TXT · PDF · DOCX · HTML · RTF"
-            textSize = 11f; setTextColor(0xFF9AA9BA.toInt())
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(-1, dp(54)))
+        page.addView(playerButton("←  НАЗАД") { showPlayer() },
+            LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(8) })
+        page.addView(playerButton("＋  ДОБАВИТЬ КНИГИ", true) { chooseBooks() },
+            LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(10) })
+        countView = TextView(this).apply {
+            textSize = 12f
+            setTextColor(0xFF9AA9BA.toInt())
+            setPadding(dp(2), dp(4), dp(2), dp(12))
         }
-        page.addView(libraryInfoView, margin(top = 10, bottom = 16))
+        page.addView(countView)
+        libraryInfoView = TextView(this).apply {
+            textSize = 11f
+            setTextColor(0xFF9AA9BA.toInt())
+        }
+        page.addView(libraryInfoView)
         libraryGrid = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
         page.addView(libraryGrid, LinearLayout.LayoutParams(-1, -2))
-        page.addView(TextView(this).apply {
-            text = "BOOKVOICE  ·  ОФЛАЙН-ЧТЕНИЕ"
-            textSize = 9f; letterSpacing = 0.16f; gravity = Gravity.CENTER
-            setTextColor(0xFF8292A6.toInt())
-        }, margin(top = 22))
         root.addView(libraryScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        // Apply system-bar insets ourselves so content never sits beneath the status/navigation bars.
+
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = 0xFF0B111B.toInt()
         window.navigationBarColor = 0xFF0B111B.toInt()
@@ -316,214 +238,188 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         progressHandler.post(progressTick)
     }
 
+    private fun showLibrary() {
+        renderLibrary()
+        mainScroll.visibility = android.view.View.GONE
+        libraryScroll.visibility = android.view.View.VISIBLE
+    }
+
+    private fun showPlayer() {
+        libraryScroll.visibility = android.view.View.GONE
+        mainScroll.visibility = android.view.View.VISIBLE
+        refreshBookPreview()
+    }
+
+    private fun setVoiceMode(mode: String) {
+        val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+        val oldMode = prefs.getString(PlaybackService.KEY_VOICE_MODE, PlaybackService.VOICE_MODE_OFFLINE)
+        if (oldMode == mode) {
+            statusView.text = if (mode == PlaybackService.VOICE_MODE_ONLINE)
+                "Онлайн · мужской русский голос · скорость 1×"
+            else "Офлайн · Piper Руслан · скорость 1×"
+            return
+        }
+        prefs.edit()
+            .putString(PlaybackService.KEY_VOICE_MODE, mode)
+            .putFloat(PlaybackService.KEY_SPEED, 1.0f)
+            .apply()
+        val playing = prefs.getBoolean(PlaybackService.KEY_PLAYING, false)
+        if (playing) {
+            val intent = Intent(this, PlaybackService::class.java).setAction(PlaybackService.ACTION_MODE_CHANGED)
+            try {
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+            } catch (e: Exception) {
+                statusView.text = "Не удалось переключить режим: " + (e.localizedMessage ?: "ошибка Android")
+                return
+            }
+        }
+        statusView.text = if (mode == PlaybackService.VOICE_MODE_ONLINE)
+            "Онлайн · проверка доступности русского сетевого голоса"
+        else "Офлайн · встроенный мужской голос Piper · скорость 1×"
+    }
+
+    private fun togglePlayback() {
+        val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+        val selectedBook = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
+        if (selectedBook.isBlank()) {
+            toast("Сначала выбери книгу в библиотеке")
+            showLibrary()
+            return
+        }
+        control(if (prefs.getBoolean(PlaybackService.KEY_PLAYING, false))
+            PlaybackService.ACTION_PAUSE else PlaybackService.ACTION_PLAY)
+    }
+
     private fun splitTextForDisplay(source: String, limit: Int): List<String> =
         TextChunker.split(source, limit).map { it.text }
 
     private fun showReadingPage() {
-        val fullText = runCatching { java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8) }.getOrNull()
-        if (fullText.isNullOrBlank()) { toast("Сначала выбери книгу"); return }
-        val displayChunks = splitTextForDisplay(fullText, 420)
-        if (displayChunks.isEmpty()) { toast("В книге нет текста"); return }
+        val fullText = runCatching {
+            java.io.File(filesDir, "current_book.txt").readText(Charsets.UTF_8)
+        }.getOrNull()
+        if (fullText.isNullOrBlank()) {
+            toast("Сначала выбери книгу в библиотеке")
+            return
+        }
 
+        val pages = TextChunker.split(fullText, 1800)
+        if (pages.isEmpty()) {
+            toast("В книге нет текста")
+            return
+        }
         val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
         val bookId = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
-        val pageRanges = TextChunker.split(fullText, 420)
-        fun pageForChar(charPos: Int): Int {
-            if (pageRanges.isEmpty()) return 0
-            val position = charPos.coerceIn(0, fullText.length)
-            val page = pageRanges.indexOfFirst { position < it.end }
-            return if (page >= 0) page else pageRanges.lastIndex
+        val savedChar = if (bookId.isBlank()) 0 else
+            prefs.getInt("position_chars_$bookId", 0).coerceIn(0, fullText.length)
+        var pageIndex = pages.indexOfFirst { savedChar < it.end }.let {
+            if (it < 0) pages.lastIndex else it
         }
-        fun charForPage(page: Int): Int = pageStartChar(fullText, displayChunks, page)
-
-        val savedChars = if (bookId.isNotBlank()) prefs.getInt("position_chars_$bookId", 0) else 0
-        var selected = pageForChar(savedChars)
-        var userBrowsing = false
-        var userDragging = false
-        var lastPlaybackPage = selected
 
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(14))
-            background = GlassSurfaceDrawable(0xFF101824.toInt(), 0f, 0x557F9DBE)
+            setPadding(dp(20), dp(14), dp(20), dp(18))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF101A2B.toInt(), 0xFF080D17.toInt())
+            )
         }
-        lateinit var dialog: android.app.Dialog
-        val topBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val pageLabel = TextView(this).apply {
-            textSize = 14f
+            textSize = 13f
             setTextColor(0xFFE2C18A.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         }
-        topBar.addView(pageLabel, LinearLayout.LayoutParams(0, dp(48), 1f))
-        topBar.addView(playerButton("Закрыть") { dialog.dismiss() }, LinearLayout.LayoutParams(dp(104), dp(42)))
-        
-        val pageText = TextView(this).apply {
+        top.addView(pageLabel, LinearLayout.LayoutParams(0, dp(48), 1f))
+        lateinit var dialog: android.app.Dialog
+        top.addView(playerButton("Закрыть") { dialog.dismiss() }, LinearLayout.LayoutParams(dp(96), dp(42)))
+        panel.addView(top)
+
+        val textView = TextView(this).apply {
             textSize = 20f
             setTextColor(0xFFE7EDF5.toInt())
             setLineSpacing(dp(7).toFloat(), 1.08f)
-            setPadding(dp(2), dp(8), dp(2), dp(20))
-            textIsSelectable = false
+            setPadding(dp(2), dp(10), dp(2), dp(24))
         }
         val scroller = ScrollView(this).apply {
             isFillViewport = true
             overScrollMode = android.view.View.OVER_SCROLL_NEVER
-            addView(pageText, android.widget.FrameLayout.LayoutParams(-1, -2))
+            addView(textView, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
-        val positionBar = SeekBar(this).apply {
-            max = displayChunks.lastIndex
-            progress = selected
-            progressTintList = android.content.res.ColorStateList.valueOf(0xFF61C9B8.toInt())
-            thumbTintList = android.content.res.ColorStateList.valueOf(0xFF8CE0D2.toInt())
-        }
-        var highlightedRange: Pair<Int, Int>? = null
-        fun highlightAt(absoluteChar: Int, scrollToText: Boolean = false) {
-            if (selected !in displayChunks.indices) return
-            val chunk = displayChunks[selected]
-            val pageStart = charForPage(selected)
-            val local = (absoluteChar - pageStart).coerceIn(0, chunk.length)
-            var start = local
-            while (start > 0 && chunk[start - 1] !in charArrayOf('.', '!', '?', '…', '\n')) start--
-            while (start < chunk.length && chunk[start].isWhitespace()) start++
-            var end = local
-            while (end < chunk.length && chunk[end] !in charArrayOf('.', '!', '?', '…', '\n')) end++
-            if (end < chunk.length) end++
-            if (end <= start) return
-            val range = start to end
-            if (highlightedRange == range && pageText.text is android.text.Spannable) return
-            val styled = android.text.SpannableString(chunk)
-            styled.setSpan(
-                android.text.style.BackgroundColorSpan(0xFF315B78.toInt()),
-                start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-            styled.setSpan(
-                android.text.style.ForegroundColorSpan(0xFFFFFFFF.toInt()),
-                start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-            styled.setSpan(
-                android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
-                start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-            pageText.text = styled
-            highlightedRange = range
-            if (scrollToText) {
-                pageText.post {
-                    val layout = pageText.layout ?: return@post
-                    val line = layout.getLineForOffset(start)
-                    val y = layout.getLineTop(line) - dp(80)
-                    scroller.smoothScrollTo(0, y.coerceAtLeast(0))
-                }
-            }
-        }
-        fun renderPage(page: Int) {
-            selected = page.coerceIn(0, displayChunks.lastIndex)
-            pageLabel.text = "СТРАНИЦА  ${selected + 1} / ${displayChunks.size}"
-            pageText.text = displayChunks[selected]
-            highlightedRange = null
-            if (positionBar.progress != selected) positionBar.progress = selected
+        panel.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        fun renderPage() {
+            val page = pages[pageIndex]
+            pageLabel.text = "СТРАНИЦА ${pageIndex + 1} / ${pages.size}"
+            textView.text = page.text
             scroller.scrollTo(0, 0)
         }
-        fun goToAudioPosition() {
-            val intent = Intent(this, PlaybackService::class.java).setAction(PlaybackService.ACTION_SEEK_CHAR)
-                .putExtra(PlaybackService.EXTRA_SEEK_CHAR, charForPage(selected))
-            try {
-                if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-                userBrowsing = false
-                toast("Переход к выбранной странице")
-            } catch (_: Exception) { toast("Не удалось перейти к выбранной странице") }
-        }
-        positionBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onStartTrackingTouch(bar: SeekBar?) { userDragging = true; userBrowsing = true }
-            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) renderPage(progress)
-            }
-            override fun onStopTrackingTouch(bar: SeekBar?) { userDragging = false }
-        })
 
-        val navigation = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        navigation.addView(playerButton("‹  Назад") { userBrowsing = true; renderPage(selected - 1) },
-            LinearLayout.LayoutParams(0, dp(46), 1f))
-        navigation.addView(playerButton("Вперёд  ›") { userBrowsing = true; renderPage(selected + 1) },
-            LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(8) })
-
-        val audioControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        audioControls.addView(playerButton("↶  10 сек") { skipPlayback(-10) }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        audioControls.addView(playerButton("10 сек  ↷") { skipPlayback(10) }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(6) })
-
-        panel.addView(topBar)
-        panel.addView(audioControls, margin(top = 4, bottom = 8))
-        panel.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f))
-        panel.addView(navigation, margin(top = 8, bottom = 3))
-        panel.addView(positionBar)
-        panel.addView(playerButton("ПЕРЕЙТИ К ЭТОЙ СТРАНИЦЕ В АУДИО", true) { goToAudioPosition() },
-            LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(5) })
-
-        // Swipe left/right changes the reading page; vertical movement remains native ScrollView scrolling.
         var downX = 0f
         var downY = 0f
-        val swipeListener = android.view.View.OnTouchListener { _, event ->
+        val swipe = android.view.View.OnTouchListener { _, event ->
             when (event.action) {
-                android.view.MotionEvent.ACTION_DOWN -> { downX = event.x; downY = event.y; false }
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downX = event.x
+                    downY = event.y
+                    false
+                }
                 android.view.MotionEvent.ACTION_UP -> {
                     val dx = event.x - downX
                     val dy = event.y - downY
-                    if (kotlin.math.abs(dx) > dp(64) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.25f) {
-                        userBrowsing = true
-                        renderPage(if (dx < 0) selected + 1 else selected - 1)
+                    if (kotlin.math.abs(dx) > dp(72) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.3f) {
+                        pageIndex = (pageIndex + if (dx < 0) 1 else -1).coerceIn(0, pages.lastIndex)
+                        renderPage()
+
+                        // The reader and narration share one character position.
+                        // Persist the page start even while paused; if playback is
+                        // active, seek the service to the same position immediately.
+                        val pageChar = pages[pageIndex].start.coerceIn(0, fullText.length)
+                        val positionPrefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+                        val activeBookId = positionPrefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
+                        if (activeBookId.isNotBlank()) {
+                            positionPrefs.edit()
+                                .putInt("position_chars_$activeBookId", pageChar)
+                                .putInt(PlaybackService.KEY_POSITION, 0)
+                                .apply()
+                        }
+                        if (positionPrefs.getBoolean(PlaybackService.KEY_PLAYING, false)) {
+                            val seekIntent = Intent(this@MainActivity, PlaybackService::class.java)
+                                .setAction(PlaybackService.ACTION_SEEK_CHAR)
+                                .putExtra(PlaybackService.EXTRA_SEEK_CHAR, pageChar)
+                            runCatching {
+                                if (Build.VERSION.SDK_INT >= 26) startForegroundService(seekIntent)
+                                else startService(seekIntent)
+                            }.onFailure {
+                                toast("Не удалось синхронизировать чтение: ${it.localizedMessage ?: "ошибка"}")
+                            }
+                        }
                         true
                     } else false
                 }
                 else -> false
             }
         }
-        scroller.setOnTouchListener(swipeListener)
-        pageText.setOnTouchListener(swipeListener)
+        textView.setOnTouchListener(swipe)
+        scroller.setOnTouchListener(swipe)
 
         dialog = android.app.Dialog(this)
         dialog.setContentView(panel)
-        dialog.window?.let { window ->
-            window.setBackgroundDrawableResource(android.R.color.transparent)
-            window.setLayout(-1, -1)
-            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-            window.statusBarColor = android.graphics.Color.TRANSPARENT
-            window.navigationBarColor = android.graphics.Color.TRANSPARENT
-            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            window.setDimAmount(0.24f)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                window.attributes = window.attributes.apply { blurBehindRadius = dp(28) }
-            }
-            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        dialog.window?.let { win ->
+            win.setBackgroundDrawableResource(android.R.color.transparent)
+            win.setLayout(-1, -1)
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(win, false)
             ViewCompat.setOnApplyWindowInsetsListener(panel) { view, insets ->
                 val bars = insets.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
-                view.setPadding(dp(20), dp(12) + bars.top, dp(20), dp(14) + bars.bottom)
+                view.setPadding(dp(20), dp(14) + bars.top, dp(20), dp(18) + bars.bottom)
                 insets
             }
         }
-        renderPage(selected)
+        renderPage()
         dialog.show()
         dialog.window?.setLayout(-1, -1)
-
-        val sync = object : Runnable {
-            override fun run() {
-                if (!dialog.isShowing) return
-                if (!userBrowsing && !userDragging &&
-                    prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty() == bookId) {
-                    val charPos = if (bookId.isNotBlank()) prefs.getInt("position_chars_$bookId", 0) else 0
-                    val playbackPage = pageForChar(charPos)
-                    val isPlaying = prefs.getBoolean(PlaybackService.KEY_PLAYING, false)
-                    if (isPlaying && playbackPage != lastPlaybackPage) {
-                        lastPlaybackPage = playbackPage
-                        renderPage(playbackPage)
-                        highlightAt(charPos, scrollToText = true)
-                    } else if (isPlaying && playbackPage == selected) {
-                        highlightAt(charPos, scrollToText = false)
-                    }
-                }
-                pageLabel.postDelayed(this, 700)
-            }
-        }
-        pageLabel.post(sync)
-        dialog.setOnDismissListener { pageLabel.removeCallbacks(sync) }
     }
 
     private fun showVoiceSettings() {
@@ -673,16 +569,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun updatePlayerProgress() {
         if (!::seekBar.isInitialized || !::elapsedView.isInitialized) return
+        val diagnostic = runCatching {
+            java.io.File(filesDir, "playback_diagnostic.txt").takeIf { it.exists() }?.readText(Charsets.UTF_8)
+        }.getOrNull()?.substringAfter(" | ", "")?.replace(" | ", " · ")
+        if (!diagnostic.isNullOrBlank()) statusView.text = "Состояние чтения: $diagnostic"
         val length = getCurrentTextLength()
         val chunks = getCurrentChunkCount()
         if (length <= 0 || chunks <= 0) {
             if (!userSeeking) seekBar.progress = 0
             elapsedView.text = "00:00"; remainingView.text = "Осталось --:--  ·  Всего --:--"; return
         }
-        val diagnostic = runCatching {
-            java.io.File(filesDir, "playback_diagnostic.txt").takeIf { it.exists() }?.readText(Charsets.UTF_8)
-        }.getOrNull()?.substringAfter(" | ", "")?.replace(" | ", " · ")
-        if (!diagnostic.isNullOrBlank()) statusView.text = "Состояние чтения: $diagnostic"
         val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
         val bookId = prefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
         val charPosition = if (bookId.isNotBlank())
@@ -796,8 +692,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             refreshBookPreview()
             // Selecting a book must return to the player; hiding the library alone
             // leaves both root screens hidden and produces a blank window.
-            libraryScroll.visibility = android.view.View.GONE
-            mainScroll.visibility = android.view.View.VISIBLE
+            showPlayer()
             mainScroll.post { mainScroll.scrollTo(0, 0) }
             BookWidget.refresh(this)
             statusView.text = "Выбрана книга «" + book.title + "» • " + text.length + " символов"
