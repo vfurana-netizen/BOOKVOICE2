@@ -372,6 +372,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (kotlin.math.abs(dx) > dp(72) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.3f) {
                         pageIndex = (pageIndex + if (dx < 0) 1 else -1).coerceIn(0, pages.lastIndex)
                         renderPage()
+
+                        // The reader and narration share one character position.
+                        // Persist the page start even while paused; if playback is
+                        // active, seek the service to the same position immediately.
+                        val pageChar = pages[pageIndex].start.coerceIn(0, fullText.length)
+                        val positionPrefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+                        val activeBookId = positionPrefs.getString(PlaybackService.KEY_BOOK_ID, "").orEmpty()
+                        if (activeBookId.isNotBlank()) {
+                            positionPrefs.edit()
+                                .putInt("position_chars_$activeBookId", pageChar)
+                                .putInt(PlaybackService.KEY_POSITION, 0)
+                                .apply()
+                        }
+                        if (positionPrefs.getBoolean(PlaybackService.KEY_PLAYING, false)) {
+                            val seekIntent = Intent(this@MainActivity, PlaybackService::class.java)
+                                .setAction(PlaybackService.ACTION_SEEK_CHAR)
+                                .putExtra(PlaybackService.EXTRA_SEEK_CHAR, pageChar)
+                            runCatching {
+                                if (Build.VERSION.SDK_INT >= 26) startForegroundService(seekIntent)
+                                else startService(seekIntent)
+                            }.onFailure {
+                                toast("Не удалось синхронизировать чтение: ${it.localizedMessage ?: "ошибка"}")
+                            }
+                        }
                         true
                     } else false
                 }
