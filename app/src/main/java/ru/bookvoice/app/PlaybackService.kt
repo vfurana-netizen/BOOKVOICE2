@@ -433,7 +433,7 @@ class PlaybackService : Service() {
             return
         }
         val text = chunks[index]
-        lastReportedCharPosition = chunkRanges.getOrNull(index)?.start ?: baseCharOffset
+        lastReportedCharPosition = -1
         val token = ++playbackToken
         paused = false
         pendingPlay = false
@@ -509,7 +509,7 @@ class PlaybackService : Service() {
             return
         }
         val text = chunks[index]
-        lastReportedCharPosition = chunkRanges.getOrNull(index)?.start ?: baseCharOffset
+        lastReportedCharPosition = -1
         chunkAudioFrameCount = 0
         chunkDurationMs = (text.length / 15.0 * 1000.0).toLong().coerceAtLeast(1000)
         val token = ++playbackToken
@@ -786,7 +786,7 @@ class PlaybackService : Service() {
         index = 0
         chunkStartedAtMs = 0L
         chunkAudioFrameCount = 0
-        lastReportedCharPosition = baseCharOffset
+        lastReportedCharPosition = -1
         savePlaybackPosition()
         if (shouldResume && chunks.isNotEmpty()) {
             paused = false
