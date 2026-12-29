@@ -915,11 +915,6 @@ class MainActivity : Activity() {
     }
 
     private fun control(action: String) {
-        // Release the settings/test TTS client before the playback service creates
-        // its own TTS instance. Keeping two clients alive can stall OEM engines.
-        releaseVoiceTestEngine()
-        engineDiscoveryTts?.let { runCatching { it.shutdown() } }
-        engineDiscoveryTts = null
         statusView.text = when (action) {
             PlaybackService.ACTION_PLAY -> "Запускаем чтение…"
             PlaybackService.ACTION_PAUSE -> "Останавливаем чтение…"
