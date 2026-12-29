@@ -203,8 +203,8 @@ class MainActivity : Activity() {
         }
         seekPanel.addView(seekBar)
         val timeRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        elapsedView = TextView(this).apply { text = "00:00"; textSize = 12f; setTextColor(0xFFAAB6C5.toInt()) }
-        remainingView = TextView(this).apply { text = "Осталось --:-- · Всего --:--"; textSize = 11f; setTextColor(0xFF9AA9BA.toInt()); gravity = Gravity.END }
+        elapsedView = TextView(this).apply { text = "Страница 1"; textSize = 12f; setTextColor(0xFFAAB6C5.toInt()) }
+        remainingView = TextView(this).apply { text = "из 1"; textSize = 11f; setTextColor(0xFF9AA9BA.toInt()); gravity = Gravity.END }
         timeRow.addView(elapsedView)
         timeRow.addView(remainingView, LinearLayout.LayoutParams(0, -2, 1f))
         seekPanel.addView(timeRow)
