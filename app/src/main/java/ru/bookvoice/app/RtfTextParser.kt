@@ -67,16 +67,14 @@ internal object RtfTextParser {
                             }
                             val parameter = source.substring(numberStart, end).toIntOrNull()
                             if (end < source.length && source[end] == ' ') end++
-                            if (skipNextDestination) {
-                                if (word in skippedDestinations) skip = true
-                                skipNextDestination = false
-                            }
+                            if (word in skippedDestinations || skipNextDestination) skip = true
+                            skipNextDestination = false
                             if (!skip) when (word) {
                                 "par", "line" -> if (fallbackRemaining == 0) out.append('\n')
                                 "tab" -> if (fallbackRemaining == 0) out.append('\t')
                                 "u" -> parameter?.let {
                                     val code = if (it < 0) it + 65536 else it
-                                    if (fallbackRemaining == 0) out.append(code.toChar())
+                                    out.append(code.toChar())
                                     fallbackRemaining = unicodeFallback
                                 }
                                 "uc" -> unicodeFallback = (parameter ?: 1).coerceIn(0, 16)
