@@ -676,7 +676,29 @@ class MainActivity : Activity() {
                         .setTitle("Удалить книгу?")
                         .setMessage("«" + book.title + "» будет удалена из библиотеки.")
                         .setNegativeButton("Отмена", null)
-                        .setPositiveButton("Удалить") { _, _ -> BookLibrary.delete(this@MainActivity, book); renderLibrary() }
+                        .setPositiveButton("Удалить") { _, _ ->
+                            val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+                            val isSelected = prefs.getString(PlaybackService.KEY_BOOK_ID, "") == book.id
+                            if (isSelected) {
+                                stopService(Intent(this@MainActivity, PlaybackService::class.java))
+                                java.io.File(filesDir, "current_book.txt").delete()
+                                prefs.edit()
+                                    .remove(PlaybackService.KEY_BOOK_ID)
+                                    .remove("current_book_title")
+                                    .remove(PlaybackService.KEY_POSITION)
+                                    .remove("position_" + book.id)
+                                    .remove("position_chars_" + book.id)
+                                    .putBoolean(PlaybackService.KEY_PLAYING, false)
+                                    .putBoolean(PlaybackService.KEY_STOPPED, true)
+                                    .apply()
+                                currentView.text = "Выберите книгу из библиотеки"
+                                refreshBookPreview()
+                                BookWidget.refresh(this@MainActivity)
+                            }
+                            BookLibrary.delete(this@MainActivity, book)
+                            renderLibrary()
+                            if (isSelected) statusView.text = "Книга удалена из библиотеки"
+                        }
                         .show()
                     true
                 }
