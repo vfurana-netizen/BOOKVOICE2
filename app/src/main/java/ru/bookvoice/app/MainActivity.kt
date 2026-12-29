@@ -266,7 +266,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(28))
-            setBackgroundColor(0xFF0B111B.toInt())
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF101A2B.toInt(), 0xFF080D17.toInt(), 0xFF111827.toInt())
+            )
         }
         libraryScroll = ScrollView(this).apply { isFillViewport = true; addView(page); visibility = android.view.View.GONE }
         val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -703,7 +706,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 text = "Здесь пока пусто. Добавь сразу несколько книг, и они появятся на полках."
                 textSize = 14f; setTextColor(0xFFAAB6C5.toInt()); gravity = Gravity.CENTER
                 setPadding(dp(20), dp(30), dp(20), dp(30))
-                background = rounded(0xFF151F2C.toInt(), dp(20), 0xFF2A3748.toInt())
+                background = GlassSurfaceDrawable(0xCC18283B.toInt(), dp(20).toFloat(), 0x887FA6CC.toInt())
+                elevation = dp(3).toFloat()
             }, GridLayout.LayoutParams().apply { width = resources.displayMetrics.widthPixels - dp(40); height = -2 })
             return
         }
@@ -712,9 +716,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(11), dp(11), dp(11), dp(13))
-                background = rounded(0xFF151F2C.toInt(), dp(20), 0xFF2A3748.toInt())
+                background = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x33FFFFFF),
+                    GlassSurfaceDrawable(0xCC18283B.toInt(), dp(20).toFloat(), 0x887FA6CC.toInt()),
+                    android.graphics.drawable.GradientDrawable().apply {
+                        setColor(android.graphics.Color.WHITE)
+                        cornerRadius = dp(20).toFloat()
+                    }
+                )
+                elevation = dp(3).toFloat()
                 isClickable = true; isFocusable = true
-                setOnClickListener { selectBook(book) }
+                setOnClickListener {
+                    animate().scaleX(0.985f).scaleY(0.985f).setDuration(75).withEndAction {
+                        animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                    }.start()
+                    selectBook(book)
+                }
                 setOnLongClickListener {
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("Удалить книгу?")
@@ -726,9 +743,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
             val coverPath = book.coverFile?.let { java.io.File(filesDir, it) }
-            val coverBitmap = coverPath?.takeIf { it.exists() }?.let {
-                runCatching { android.graphics.BitmapFactory.decodeFile(it.absolutePath) }.getOrNull()
-            }
+            val coverBitmap = coverPath?.takeIf { it.isFile }?.let { decodeCoverThumbnail(it, dp(280)) }
             if (coverBitmap != null) {
                 card.addView(android.widget.ImageView(this).apply {
                     setImageBitmap(coverBitmap)
@@ -768,6 +783,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
         }
     }
+
+    private fun decodeCoverThumbnail(file: java.io.File, maxSide: Int): android.graphics.Bitmap? =
+        runCatching {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+            var sample = 1
+            while (bounds.outWidth / sample > maxSide * 2 ||
+                bounds.outHeight / sample > maxSide * 2) sample *= 2
+            val options = android.graphics.BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+            }
+            android.graphics.BitmapFactory.decodeFile(file.absolutePath, options)
+        }.getOrNull()
 
     private fun selectBook(book: LibraryBook) {
         try {
