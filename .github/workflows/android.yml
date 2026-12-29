@@ -114,6 +114,28 @@ jobs:
           gradle-version: "8.9"
           arguments: assembleRelease bundleRelease --stacktrace
 
+      - name: Verify release signatures and generate checksums
+        if: inputs.build_variant == 'release'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          AAB="app/build/outputs/bundle/release/app-release.aab"
+          test -s "$APK"
+          test -s "$AAB"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          jarsigner -verify -verbose -certs "$AAB" > "$RUNNER_TEMP/aab-signature-check.txt"
+          grep -q "jar verified" "$RUNNER_TEMP/aab-signature-check.txt"
+          sha256sum "$APK" "$AAB" | tee app/build/outputs/release-sha256.txt
+
+      - name: Upload release checksums
+        if: inputs.build_variant == 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BOOKVOICE-release-checksums
+          path: app/build/outputs/release-sha256.txt
+          if-no-files-found: error
+
       - name: Upload signed release AAB
         if: inputs.build_variant == 'release'
         uses: actions/upload-artifact@v4
