@@ -117,6 +117,7 @@ class PlaybackService : Service() {
             stopSelf()
             return
         }
+        persistCurrentPlaybackPosition()
         playbackToken++
         ttsInitGeneration++
         paused = true
@@ -821,6 +822,7 @@ class PlaybackService : Service() {
 
     private fun stopPlayback() {
         mark("STOP")
+        persistCurrentPlaybackPosition()
         paused = true
         pendingPlay = false
         playbackToken++
@@ -898,7 +900,7 @@ class PlaybackService : Service() {
     override fun onDestroy() {
         // Persist the active book checkpoint before the service is torn down,
         // for example when the user selects another book from the library.
-        runCatching { if (chunks.isNotEmpty()) savePlaybackPosition() }
+        runCatching { if (chunks.isNotEmpty()) persistCurrentPlaybackPosition() }
         serviceDestroyed = true
         pendingPlay = false
         mark("SERVICE_DESTROYED")
