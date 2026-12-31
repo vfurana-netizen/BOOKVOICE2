@@ -530,7 +530,7 @@ class MainActivity : Activity() {
         }
         val onlineChoice = android.widget.RadioButton(this).apply {
             id = android.view.View.generateViewId()
-            text = "Онлайн · сетевой нейроголос"
+            text = "Онлайн · голос установленного TTS"
             textSize = 15f
             setTextColor(0xFFE7EDF5.toInt())
             isChecked = savedMode == PlaybackService.VOICE_MODE_ONLINE
@@ -539,7 +539,7 @@ class MainActivity : Activity() {
         modeGroup.addView(onlineChoice)
         panel.addView(modeGroup)
         panel.addView(TextView(this).apply {
-            text = "Офлайн работает без интернета. Онлайн использует доступный сетевой TTS-голос Android; Edge Neural TTS поддерживается, если установлен на телефоне."
+            text = "Офлайн использует встроенный голос и работает без интернета. Онлайн пока использует сетевой голос Android TTS или Edge TTS, если он установлен на телефоне. Отдельная облачная нейроозвучка без ключа ещё не подключена."
             textSize = 12f
             setLineSpacing(dp(3).toFloat(), 1.0f)
             setTextColor(0xFFAAB6C5.toInt())
