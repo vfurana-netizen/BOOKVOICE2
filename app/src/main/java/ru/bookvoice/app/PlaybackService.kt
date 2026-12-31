@@ -81,10 +81,16 @@ class PlaybackService : Service() {
     private var pendingPlay = false
 
     private fun mark(stage: String, detail: String = "") {
+        val line = "${System.currentTimeMillis()} | $stage | $detail"
         runCatching {
-            File(filesDir, "playback_diagnostic.txt").writeText(
-                "${System.currentTimeMillis()} | $stage | $detail", Charsets.UTF_8
-            )
+            File(filesDir, "playback_diagnostic.txt").writeText(line, Charsets.UTF_8)
+        }
+        // Keep a short event history. A single overwritten status file cannot
+        // explain where audio startup failed on devices we cannot inspect directly.
+        runCatching {
+            val trace = File(filesDir, "playback_trace.txt")
+            val previous = if (trace.isFile) trace.readLines(Charsets.UTF_8).takeLast(119) else emptyList()
+            trace.writeText((previous + line).joinToString("\n") + "\n", Charsets.UTF_8)
         }
     }
 
