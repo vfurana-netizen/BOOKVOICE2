@@ -102,6 +102,18 @@ jobs:
           gradle-version: "8.9"
           arguments: assembleDebug --stacktrace
 
+      - name: Verify debug APK contains offline voice and native engine
+        if: inputs.build_variant == 'debug' || github.event_name == 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          unzip -l "$APK" | grep -q 'assets/tts-model/ru_RU-ruslan-medium.onnx'
+          unzip -l "$APK" | grep -q 'assets/tts-model/tokens.txt'
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libsherpa-onnx-jni.so'
+          echo "Debug APK contains the Russian offline model and sherpa-onnx ARM64 engine."
+
       - name: Build signed release APK
         if: inputs.build_variant == 'release'
         uses: gradle/gradle-build-action@v3
