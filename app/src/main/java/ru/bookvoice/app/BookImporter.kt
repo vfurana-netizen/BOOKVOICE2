@@ -37,7 +37,10 @@ object BookImporter {
             val hint = if (ext == "pdf") " Возможно, PDF состоит из сканов без текстового слоя." else ""
             throw IllegalArgumentException("В документе не найден текст." + hint)
         }
-        return ImportedBook(displayName.substringBeforeLast('.', displayName), text, ext.uppercase(Locale.ROOT), extractAuthor(ext, bytes), extractCover(context, ext, bytes))
+        val fallbackTitle = displayName.substringBeforeLast('.', displayName)
+            .replace(Regex("[_]+"), " ").replace(Regex("\\s+"), " ").trim()
+        val title = extractTitle(ext, bytes).ifBlank { fallbackTitle }
+        return ImportedBook(title, text, ext.uppercase(Locale.ROOT), extractAuthor(ext, bytes), extractCover(context, ext, bytes))
     }
 
 
@@ -129,15 +132,35 @@ object BookImporter {
     private fun parseFb2(bytes: ByteArray): String {
         val p = parser(bytes)
         val out = StringBuilder()
+        var inBody = false
         var e = p.eventType
         while (e != XmlPullParser.END_DOCUMENT) {
             when (e) {
-                XmlPullParser.TEXT, XmlPullParser.CDSECT -> out.append(p.text.orEmpty())
-                XmlPullParser.END_TAG -> if (p.name.lowercase() in setOf("p", "v", "subtitle", "title", "empty-line", "section")) out.append('\n')
+                XmlPullParser.START_TAG -> if (p.name.substringAfter(':').equals("body", true)) inBody = true
+                XmlPullParser.TEXT, XmlPullParser.CDSECT -> if (inBody) out.append(p.text.orEmpty())
+                XmlPullParser.END_TAG -> {
+                    val tag = p.name.substringAfter(':').lowercase(Locale.ROOT)
+                    if (inBody && tag in setOf("p", "v", "subtitle", "title", "empty-line", "section")) out.append('\\n')
+                    if (tag == "body") inBody = false
+                }
             }
             e = p.next()
         }
         return out.toString()
+    }
+
+    private fun extractTitle(ext: String, bytes: ByteArray): String {
+        if (ext !in setOf("fb2", "epub")) return ""
+        val source = decodeText(bytes)
+        val pattern = if (ext == "fb2") {
+            Regex("(?is)<book-title\\b[^>]*>(.*?)</book-title>")
+        } else {
+            Regex("(?is)<(?:[\\w.-]+:)?title\\b[^>]*>(.*?)</(?:[\\w.-]+:)?title\\s*>")
+        }
+        return pattern.find(source)?.groupValues?.getOrNull(1)?.let {
+            Html.fromHtml(it.replace(Regex("<[^>]+>"), " "), Html.FROM_HTML_MODE_LEGACY)
+                .toString().replace(Regex("\\s+"), " ").trim()
+        }.orEmpty()
     }
 
     private fun parseEpub(context: Context, bytes: ByteArray): String {
