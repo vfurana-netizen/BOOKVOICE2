@@ -631,10 +631,16 @@ class MainActivity : Activity() {
             if (!userSeeking) seekBar.progress = 0
             elapsedView.text = "00:00"; remainingView.text = "Осталось --:--  ·  Всего --:--"; return
         }
-        val diagnostic = runCatching {
-            java.io.File(filesDir, "playback_diagnostic.txt").takeIf { it.exists() }?.readText(Charsets.UTF_8)
-        }.getOrNull()?.substringAfter(" | ", "")?.replace(" | ", " · ")
-        if (!diagnostic.isNullOrBlank()) statusView.text = "Состояние чтения: $diagnostic"
+        val lastError = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+            .getString(PlaybackService.KEY_LAST_ERROR, "").orEmpty()
+        if (lastError.isNotBlank()) {
+            statusView.text = "ОШИБКА ВОСПРОИЗВЕДЕНИЯ: $lastError"
+        } else {
+            val diagnostic = runCatching {
+                java.io.File(filesDir, "playback_diagnostic.txt").takeIf { it.exists() }?.readText(Charsets.UTF_8)
+            }.getOrNull()?.substringAfter(" | ", "")?.replace(" | ", " · ")
+            if (!diagnostic.isNullOrBlank()) statusView.text = "Состояние чтения: $diagnostic"
+        }
         val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
         val isPlaying = prefs.getBoolean(PlaybackService.KEY_PLAYING, false)
         if (::playToggleView.isInitialized) {
