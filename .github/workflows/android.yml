@@ -71,6 +71,7 @@ jobs:
             -o app/libs/sherpa_onnx-release.aar \
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA_VERSION}/sherpa-onnx-${SHERPA_VERSION}.aar"
           test -s app/libs/sherpa_onnx-release.aar
+          echo "633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96  app/libs/sherpa_onnx-release.aar" | sha256sum --check
           unzip -l app/libs/sherpa_onnx-release.aar | grep -q 'jni/arm64-v8a/'
           unzip -l app/libs/sherpa_onnx-release.aar | grep -q 'classes.jar'
 
