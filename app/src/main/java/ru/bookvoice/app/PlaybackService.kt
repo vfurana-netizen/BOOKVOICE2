@@ -45,6 +45,7 @@ class PlaybackService : Service() {
         const val VOICE_MODE_OFFLINE = "offline"
         const val VOICE_MODE_ONLINE = "online"
         const val KEY_PLAYING = "playing"
+        const val KEY_LAST_ERROR = "last_playback_error"
         const val KEY_STOPPED = "stopped"
         // Kept for compatibility with the legacy settings screen code.
         const val KEY_TTS_ENGINE = "tts_engine_package"
@@ -141,7 +142,10 @@ class PlaybackService : Service() {
     }
 
     private fun startOrResume() {
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_STOPPED, false).apply()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean(KEY_STOPPED, false)
+            .remove(KEY_LAST_ERROR)
+            .apply()
         pendingPlay = true
         val book = File(filesDir, "current_book.txt")
         if (chunks.isEmpty()) {
@@ -564,7 +568,12 @@ class PlaybackService : Service() {
                 check(createdTrack.state == AudioTrack.STATE_INITIALIZED) {
                     "Android не смог инициализировать аудиовыход."
                 }
+                createdTrack.setVolume(1.0f)
                 createdTrack.play()
+                check(createdTrack.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                    "Android не запустил аудиовыход."
+                }
+                mark("AUDIOTRACK_STARTED", "sampleRate=" + audio.sampleRate + " state=" + createdTrack.state + " buffer=" + minBuffer)
                 chunkStartedAtMs = System.currentTimeMillis()
                 chunkDurationMs = (audio.samples.size.toDouble() / audio.sampleRate * 1000.0).toLong().coerceAtLeast(1000)
                 chunkAudioFrameCount = audio.samples.size
@@ -838,6 +847,10 @@ class PlaybackService : Service() {
     }
 
     private fun showSpeechError(message: String) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString(KEY_LAST_ERROR, message)
+            .putBoolean(KEY_PLAYING, false)
+            .apply()
         mark("PLAYBACK_ERROR", message)
         paused = true
         pendingPlay = false
