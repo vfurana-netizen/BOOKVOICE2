@@ -338,14 +338,16 @@ class PlaybackService : Service() {
                 ruVoiceInitializing = false
                 val tts = ruVoiceTts
                 if (status != TextToSpeech.SUCCESS || tts == null) {
-                    showSpeechError(if (requireNetwork) "Не удалось запустить онлайн-движок озвучки Android." else "Не удалось запустить RuVoice TTS. Установи RuVoice и выбери его в настройках движка.")
+                    if (requireNetwork) fallbackToBundledOffline("ONLINE_ENGINE_INIT_FAILED")
+                    else showSpeechError("Не удалось запустить RuVoice TTS. Проверь установку RuVoice.")
                     return
                 }
                 val languageStatus = runCatching { tts.setLanguage(java.util.Locale("ru", "RU")) }
                     .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
                 if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
                     languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    showSpeechError(if (requireNetwork) "В онлайн-движке нет русского языка. Установи русский голос в настройках TTS телефона." else "В RuVoice не найден русский язык. Проверь установку RuVoice TTS.")
+                    if (requireNetwork) fallbackToBundledOffline("ONLINE_RUSSIAN_LANGUAGE_MISSING")
+                    else showSpeechError("В RuVoice не найден русский язык. Проверь установку RuVoice TTS.")
                     return
                 }
                 val availableRussianVoices = tts.voices.orEmpty()
@@ -358,17 +360,15 @@ class PlaybackService : Service() {
                     .filter { it.isNetworkConnectionRequired == requireNetwork }
                     .maxByOrNull { it.quality }
                 if (selectedVoice == null) {
-                    val modeLabel = if (requireNetwork) "сетевого" else "офлайн"
                     mark("TTS_VOICE_NOT_FOUND", "engine=${selectedEngine} network=${requireNetwork} available=${availableRussianVoices.map { it.name }}")
-                    showSpeechError(
-                        if (requireNetwork) "В системном TTS нет русского сетевого голоса. Установи или загрузи русский онлайн-голос в настройках Android TTS, затем повтори проверку."
-                        else "В выбранном TTS-движке нет русского офлайн-голоса. Установи RuVoice TTS и выбери его в настройках движка."
-                    )
+                    if (requireNetwork) fallbackToBundledOffline("ONLINE_RUSSIAN_NETWORK_VOICE_MISSING")
+                    else showSpeechError("В выбранном TTS-движке нет русского офлайн-голоса. Проверь установку RuVoice TTS.")
                     return
                 }
                 val voiceResult = runCatching { tts.voice = selectedVoice }.isSuccess
                 if (!voiceResult) {
-                    showSpeechError("Не удалось выбрать голос: ${selectedVoice.name}")
+                    if (requireNetwork) fallbackToBundledOffline("ONLINE_VOICE_SELECTION_FAILED")
+                    else showSpeechError("Не удалось выбрать голос: ${selectedVoice.name}")
                     return
                 }
                 tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -427,6 +427,23 @@ class PlaybackService : Service() {
                 ruVoiceReady = true
                 mark(if (requireNetwork) "ONLINE_TTS_READY" else "RUVOICE_OFFLINE_READY", "engine=${selectedEngine} voice=${selectedVoice.name}")
                 if (pendingPlay && !paused) speakOnlineCurrent()
+    }
+
+    private fun fallbackToBundledOffline(reason: String) {
+        mark("ONLINE_FALLBACK_TO_PIPER", reason)
+        runCatching { ruVoiceTts?.stop() }
+        runCatching { ruVoiceTts?.shutdown() }
+        ruVoiceTts = null
+        ruVoiceReady = false
+        ruVoiceInitializing = false
+        ttsInitGeneration++
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString(KEY_VOICE_MODE, VOICE_MODE_OFFLINE)
+            .putString(KEY_TTS_ENGINE, "")
+            .apply()
+        paused = false
+        pendingPlay = true
+        startOrResume()
     }
 
     private fun speakOnlineCurrent() {
