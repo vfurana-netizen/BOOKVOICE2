@@ -610,7 +610,7 @@ class MainActivity : Activity() {
             ?: PlaybackService.VOICE_MODE_OFFLINE
         val report = buildString {
             appendLine("BOOKVOICE audio diagnostics")
-            appendLine("App: 0.18.0 (45)")
+            appendLine("App: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine("Voice mode: $mode")
