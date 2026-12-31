@@ -563,6 +563,9 @@ class MainActivity : Activity() {
             })
         }
         panel.addView(speed)
+        panel.addView(playerButton("Отправить диагностику звука") {
+            sharePlaybackDiagnostics()
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(12) })
         AlertDialog.Builder(this)
             .setTitle("Озвучка")
             .setView(panel)
@@ -591,6 +594,40 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Отмена", null)
             .show()
+    }
+
+    private fun sharePlaybackDiagnostics() {
+        val prefs = getSharedPreferences(PlaybackService.PREFS, MODE_PRIVATE)
+        val lastStage = runCatching {
+            java.io.File(filesDir, "playback_diagnostic.txt")
+                .takeIf { it.isFile }?.readText(Charsets.UTF_8).orEmpty()
+        }.getOrDefault("")
+        val trace = runCatching {
+            java.io.File(filesDir, "playback_trace.txt")
+                .takeIf { it.isFile }?.readText(Charsets.UTF_8).orEmpty()
+        }.getOrDefault("")
+        val mode = prefs.getString(PlaybackService.KEY_VOICE_MODE, PlaybackService.VOICE_MODE_OFFLINE)
+            ?: PlaybackService.VOICE_MODE_OFFLINE
+        val report = buildString {
+            appendLine("BOOKVOICE audio diagnostics")
+            appendLine("App: 0.18.0 (45)")
+            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            appendLine("Voice mode: $mode")
+            appendLine("Playing: ${prefs.getBoolean(PlaybackService.KEY_PLAYING, false)}")
+            appendLine("Last error: ${prefs.getString(PlaybackService.KEY_LAST_ERROR, "").orEmpty()}")
+            appendLine("Last stage: $lastStage")
+            appendLine()
+            appendLine("Playback event trace:")
+            append(trace.ifBlank { "No trace recorded." })
+        }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "BOOKVOICE: диагностика отсутствия звука")
+            putExtra(Intent.EXTRA_TEXT, report)
+        }
+        runCatching { startActivity(Intent.createChooser(send, "Отправить диагностику")) }
+            .onFailure { toast("Не удалось открыть отправку диагностики: ${it.localizedMessage}") }
     }
 
     private fun getCurrentTextLength(): Int = runCatching {
