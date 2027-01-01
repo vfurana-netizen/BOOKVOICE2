@@ -11,8 +11,8 @@ android {
         applicationId = "ru.bookvoice.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 45
-        versionName = "0.18.0"
+        versionCode = 46
+        versionName = "0.18.1"
     }
 
     signingConfigs {
@@ -54,6 +54,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    implementation("com.github.styropyr0:Prismal:v1.0.9")
 
     testImplementation("junit:junit:4.13.2")
 }
