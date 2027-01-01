@@ -18,6 +18,7 @@ import android.widget.Toast
 import java.util.Locale
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.matrix.prismal.PrismalFrameLayout
 
 class MainActivity : Activity() {
 
@@ -125,8 +126,8 @@ class MainActivity : Activity() {
         val player = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = GlassSurfaceDrawable(0xFF18283B.toInt(), dp(26).toFloat(), 0x887FA6CC.toInt())
-            elevation = dp(2).toFloat()
+            background = android.graphics.Color.TRANSPARENT
+            elevation = 0f
         }
         player.addView(TextView(this).apply {
             text = "СЕЙЧАС ЧИТАЕМ"
@@ -221,7 +222,27 @@ class MainActivity : Activity() {
             control(if (playing) PlaybackService.ACTION_PAUSE else PlaybackService.ACTION_PLAY)
         }
         player.addView(playToggleView, LinearLayout.LayoutParams(-1, dp(62)))
-        mainContent.addView(player)
+        val glassPlayer = PrismalFrameLayout(this).apply {
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            setCornerRadius(dp(26).toFloat())
+            setBlurRadius(4f)
+            setIOR(1.58f)
+            setThickness(dp(14).toFloat())
+            setNormalStrength(1.25f)
+            setDisplacementScale(1.0f)
+            setChromaticAberration(0.8f)
+            setBrightness(1.12f)
+            setRimStrength(1.35f)
+            setHighlightWidth(2.2f)
+            setGlassColor(0x2418283B)
+            clipToPadding = false
+            clipChildren = false
+            addView(player, android.widget.FrameLayout.LayoutParams(-1, -2))
+        }
+        mainContent.addView(glassPlayer, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(2)
+        })
+        glassPlayer.post { glassPlayer.updateBackground() }
 
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
