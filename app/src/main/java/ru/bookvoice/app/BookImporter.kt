@@ -140,7 +140,7 @@ object BookImporter {
                 XmlPullParser.TEXT, XmlPullParser.CDSECT -> if (inBody) out.append(p.text.orEmpty())
                 XmlPullParser.END_TAG -> {
                     val tag = p.name.substringAfter(':').lowercase(Locale.ROOT)
-                    if (inBody && tag in setOf("p", "v", "subtitle", "title", "empty-line", "section")) out.append('\\n')
+                    if (inBody && tag in setOf("p", "v", "subtitle", "title", "empty-line", "section")) out.append('\n')
                     if (tag == "body") inBody = false
                 }
             }
