@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "ru.bookvoice.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "ru.bookvoice.app"
